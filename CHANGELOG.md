@@ -39,3 +39,5 @@
 - Include device type next to the device name in `al status`, with cached metadata and an explicit unknown fallback for unavailable legacy devices.
 
 - Avoid repeated full device discovery for configured language launches and status; add explicit `al status --refresh` and reuse the device selected during setup. Preserve failure handling and per-target language state.
+
+- Replace `al` with `alang` and `aloc`, sharing cached configuration and independent iOS regional/language overrides. Install migrates the dt-owned shell block; Android region-only changes are rejected.
