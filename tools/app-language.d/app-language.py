@@ -9,6 +9,10 @@ Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
 2026-11-29 — Global active target, project profiles and automatic first-use setup.
 2026-11-29 — Show saved active configuration in status without device discovery.
 2026-11-29 — Discover app-specific languages and label fallback metadata.
+2026-11-29 — Display device names and last successful language per app/device.
+2026-11-29 — Include physical/simulator/emulator classification in status.
+2026-11-29 — Eliminate device discovery from cached switches and default status; explicit metadata refresh.
+2026-11-29 — Replace al with alang/aloc, share target configuration and preserve independent iOS launch overrides.
 """
 import argparse
 import hashlib
@@ -30,6 +34,24 @@ LANGUAGES = dict(bg="Bulgarian", cy="Welsh", de="German", el="Greek",
                  mt="Maltese", nl="Dutch", pt="Portuguese", sk="Slovak",
                  sl="Slovenian", sv="Swedish")
 PLATFORMS = ("ios", "android")
+REGIONAL_LOCALES = {
+    "en_US": "United States", "en_CA": "Canada", "fr_CA": "Canada (French)",
+    "en_GB": "United Kingdom", "en_AU": "Australia", "en_NZ": "New Zealand",
+    "fr_FR": "France", "de_DE": "Germany", "de_AT": "Austria",
+    "it_IT": "Italy", "es_ES": "Spain", "pt_PT": "Portugal",
+    "nl_NL": "Netherlands", "nl_BE": "Belgium", "fr_BE": "Belgium (French)",
+    "en_IE": "Ireland", "fi_FI": "Finland", "el_GR": "Greece",
+    "sv_SE": "Sweden", "pl_PL": "Poland", "ja_JP": "Japan",
+    "de_CH": "Switzerland", "fr_CH": "Switzerland (French)"
+}
+
+def normalize_region_locale(value):
+    # Accept language_REGION or language-REGION, optionally with a script.
+    match = re.fullmatch(r"([A-Za-z]{2,3})(?:[-_]([A-Za-z]{4}))?[-_]([A-Za-z]{2}|[0-9]{3})", value)
+    if not match:
+        raise ToolError("Use a locale with a region, e.g. en_GB or fr_CA.")
+    language, script, region = match.groups()
+    return "_".join([language.lower()] + ([script.title()] if script else []) + [region.upper()])
 
 
 class ToolError(Exception):
@@ -112,7 +134,7 @@ def confirm(message, yes):
 
 def validate_app(app):
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", app or "") or "." not in app:
-        raise ToolError("Provide a valid app identifier with --app or dt al config.")
+        raise ToolError("Provide a valid app identifier with --app or dt alang config.")
 
 
 def validate_device(device):
@@ -131,6 +153,41 @@ def write_config(path, config):
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def target_state_path(platform, app, device):
+    key = hashlib.sha256(json.dumps([platform, app, device]).encode()).hexdigest()
+    return global_config_path().parent / "targets" / (key + ".json")
+
+
+def remember_target(platform, app, device, language=None, locale=None):
+    path = target_state_path(platform, app, device[1])
+    state = read_config(path)
+    state["device_name"] = device[2]
+    state["device_kind"] = device[0]
+    if language is not None:
+        state["language"] = language
+    if locale is not None:
+        state["locale"] = locale
+    write_config(path, state)
+
+
+def cached_device(platform, app, requested):
+    if not requested:
+        return None
+    state = read_config(target_state_path(platform, app, requested))
+    kind = state.get("device_kind")
+    name = state.get("device_name")
+    valid_kinds = ("physical", "simulator") if platform == "ios" else ("physical", "emulator")
+    if kind in valid_kinds and name:
+        return (kind, requested, name)
+    return None
+
+
+def resolve_target_device(platform, app, requested):
+    # A launch command addresses the exact saved device, and reports failure
+    # if it is unavailable. Never silently switch to another device.
+    return cached_device(platform, app, requested) or select_device(platform, requested)
 
 
 def save_config(path, config, args):
@@ -158,6 +215,16 @@ def save_config(path, config, args):
         return
     confirm("Save active app and device for use from any directory?", args.yes)
     write_config(active_path, active)
+    # Capture a human-readable name while the selected device is available.
+    if args.device:
+        try:
+            device = getattr(args, "selected_device", None)
+            if device is None:
+                device = next((d for d in devices_for(args.platform) if d[1] == args.device), None)
+            if device:
+                remember_target(args.platform, args.app, device)
+        except (ToolError, OSError, ValueError):
+            pass
     if save_project:
         project = read_config(path)
         project[args.platform] = target
@@ -187,7 +254,7 @@ def infer_app(root, platform):
     candidates = app_candidates(root, platform)
     if len(candidates) == 1:
         return candidates[0]
-    raise ToolError("App ID missing or ambiguous. Run dt al config or use --app ID.")
+    raise ToolError("App ID missing or ambiguous. Run dt alang config or use --app ID.")
 
 
 def ios_devices():
@@ -269,7 +336,7 @@ def select_device(platform, requested):
         return devices[0]
     for d in devices:
         print(*d, file=sys.stderr)
-    raise ToolError("No unique available device; use --device ID or dt al config.")
+    raise ToolError("No unique available device; use --device ID or dt alang config.")
 
 
 def pick(title, options, default=None):
@@ -312,6 +379,7 @@ def interactive_config(root, path, config, args):
     device = next((d for d in devices if d[1] == args.device), None)
     if device is None:
         raise ToolError("Selected device is not available.")
+    args.selected_device = device
     if not args.app:
         candidates = app_candidates(root, args.platform)
         previous = saved.get("app")
@@ -341,18 +409,21 @@ def interactive_config(root, path, config, args):
     save_config(path, config, args)
 
 
-def launch_ios(device, app, language, dry):
+def launch_ios(device, app, language, dry, locale=None):
     kind, identifier, _ = device
     if kind == "simulator":
         args = ["xcrun", "simctl", "launch", "--terminate-running-process", identifier, app]
     else:
         args = ["xcrun", "devicectl", "device", "process", "launch",
                 "--device", identifier, "--terminate-existing", app]
-    if language != "reset":
-        if kind == "physical":
-            args.append("--")
-        args.extend(["-AppleLanguages", "(" + language + ")"])
-    command(args, dry=dry)
+    overrides = []
+    if language and language != "reset":
+        overrides.extend(["-AppleLanguages", "(" + language + ")"])
+    if locale and locale != "reset":
+        overrides.extend(["-AppleLocale", locale])
+    if overrides and kind == "physical":
+        args.append("--")
+    command(args + overrides, dry=dry)
 
 
 def launch_android(device, app, language, yes, dry):
@@ -388,8 +459,11 @@ MARKER_START = "# dt:app-language start"
 MARKER_END = "# dt:app-language end"
 SHELL_BLOCK = (
     MARKER_START + "\n"
-    'if ! command -v al >/dev/null 2>&1; then\n'
-    '  al() { command dt al "$@"; }\n'
+    'if ! command -v alang >/dev/null 2>&1; then\n'
+    '  alang() { command dt alang "$@"; }\n'
+    'fi\n'
+    'if ! command -v aloc >/dev/null 2>&1; then\n'
+    '  aloc() { command dt aloc "$@"; }\n'
     'fi\n' + MARKER_END + "\n"
 )
 
@@ -423,14 +497,20 @@ def shell_integration(action, yes, dry):
         if starts != len(matches) or ends != len(matches) or len(matches) > 1:
             raise ToolError("Malformed dt app-language markers in " + str(path) +
                             "; inspect manually before proceeding.")
-        if matches:
+        if matches and "alang() " in matches[0].group() and "aloc() " in matches[0].group():
             installed.append(path)
-        if action == "install" and not matches:
-            # Do not append if an obvious user-defined al alias/function exists.
-            if re.search(r"(?m)^\s*(?:alias\s+al=|(?:function\s+)?al\s*\(\s*\)|function\s+al\b)", original):
-                raise ToolError("Existing al shortcut in " + str(path) + "; not overwriting it.")
-            separator = "" if not original or original.endswith("\n") else "\n"
-            edits.append((path, original + separator + SHELL_BLOCK))
+        if action == "install":
+            # Replace only our marked legacy block; never user-defined commands.
+            outside = pattern.sub("", original)
+            if re.search(r"(?m)^\s*(?:alias\s+(?:alang|aloc)=|(?:function\s+)?(?:alang|aloc)\s*\(\s*\)|function\s+(?:alang|aloc)\b)", outside):
+                raise ToolError("Existing alang or aloc shortcut in " + str(path) + "; not overwriting it.")
+            if matches:
+                updated = pattern.sub(lambda _: SHELL_BLOCK, original)
+            else:
+                separator = "" if not original or original.endswith("\n") else "\n"
+                updated = original + separator + SHELL_BLOCK
+            if updated != original:
+                edits.append((path, updated))
         elif action == "uninstall" and matches:
             edits.append((path, pattern.sub("", original)))
     if action == "status":
@@ -441,7 +521,7 @@ def shell_integration(action, yes, dry):
     if not edits:
         print("Shell shortcut already " + ("installed." if action == "install" else "removed."))
         return
-    message = ("Install" if action == "install" else "Remove") + " dt-owned al shortcut in:\n"
+    message = ("Install" if action == "install" else "Remove") + " dt-owned alang/aloc shortcuts in:\n"
     message += "\n".join("  " + str(path) for path, _ in edits)
     if dry:
         print(message)
@@ -450,14 +530,14 @@ def shell_integration(action, yes, dry):
     for path, contents in edits:
         path.write_bytes(contents.encode("utf-8"))
     if action == "install":
-        print("Installed. Open a new terminal, then run: al config")
-        print("If al already exists in your shell, the existing command is preserved.")
+        print("Installed. Open a new terminal, then run: alang config")
+        print("Existing user-defined commands are preserved.")
     else:
         print("Removed. Open a new terminal to clear the shell function.")
         print("Saved app/device configurations have been preserved.")
 
 
-def print_config_status(project=False):
+def print_config_status(project=False, refresh=False, dry=False):
     root = project_root()
     path = config_path(root)
     local = read_config(path)
@@ -470,13 +550,45 @@ def print_config_status(project=False):
     target = config.get(platform, {})
     if not (platform and target.get("app") and target.get("device")):
         print("Configuration: not configured")
-        print("Run: al config" + (" --project" if project else ""))
+        print("Run: alang config" + (" --project" if project else ""))
         return
     print("Configuration: " + ("project" if project else
                                "global" if platform in active else "project fallback"))
     print("Platform:      " + ("iOS" if platform == "ios" else "Android"))
     print("App ID:        " + target["app"])
-    print("Device ID:     " + target["device"])
+    state = read_config(target_state_path(platform, target["app"], target["device"]))
+    name = state.get("device_name")
+    kind = state.get("device_kind")
+    if refresh:
+        try:
+            device = next((d for d in devices_for(platform) if d[1] == target["device"]), None)
+            if device:
+                kind, _, name = device
+                if not dry:
+                    remember_target(platform, target["app"], device)
+            else:
+                print("Device not available; showing saved metadata.", file=sys.stderr)
+        except (ToolError, OSError, ValueError) as exc:
+            print("Device refresh unavailable: " + str(exc), file=sys.stderr)
+    kind_label = {"physical": "Physical device", "simulator": "Simulator",
+                  "emulator": "Emulator"}.get(kind, "Device type unknown")
+    print("Device:        " + (name or target["device"]) + " (" + kind_label + ")")
+    if not name or not kind:
+        print("               (alang status --refresh to look up device)")
+    language = state.get("language")
+    if language == "reset":
+        label = "App default (reset)"
+    elif language:
+        label = "{} ({})".format(language_name(language), language)
+    else:
+        label = "Unknown (no recorded switch)"
+    print("Last language: " + label)
+    if language and language != "reset" and platform == "ios":
+        print("               (temporary launch override)")
+    locale = state.get("locale")
+    print("Last locale:   " + ("Not independently supported on Android" if platform == "android" else
+                               "Device default (reset)" if locale == "reset" else
+                               locale or "Unknown (no recorded switch)"))
 
 
 def locale_tags(values):
@@ -630,6 +742,10 @@ def language_options(platform, device, app, root, saved, source=None):
     values, origin = discover_languages(platform, device, app, list(dict.fromkeys(roots)))
     if not values:
         return LANGUAGES, "unverified fallback (common codes, not app-specific)"
+    return {code: language_name(code) for code in values}, origin
+
+
+def language_name(code):
     names = {**LANGUAGES, "ar": "Arabic", "bn": "Bengali", "ca": "Catalan",
              "cs": "Czech", "da": "Danish", "fa": "Persian", "he": "Hebrew",
              "hi": "Hindi", "hu": "Hungarian", "id": "Indonesian", "ja": "Japanese",
@@ -638,48 +754,67 @@ def language_options(platform, device, app, root, saved, source=None):
              "sr": "Serbian", "th": "Thai", "tr": "Turkish", "uk": "Ukrainian",
              "ur": "Urdu", "vi": "Vietnamese", "zh": "Chinese", "fil": "Filipino",
              "iw": "Hebrew", "in": "Indonesian"}
-    def name(code):
-        base, _, variant = code.partition("-")
-        return names.get(base.lower(), base) + (" [" + variant + "]" if variant else "")
-    return {code: name(code) for code in values}, origin
+    base, _, variant = code.partition("-")
+    return names.get(base.lower(), base) + (" [" + variant + "]" if variant else "")
 
 
-def main(argv):
+def main(argv, mode="language"):
+    is_locale = mode == "locale"
+    cli = "aloc" if is_locale else "alang"
     parser = argparse.ArgumentParser(
-        prog="al",
-        usage="al <command|language> [options]",
-        description="Switch an installed app's language. All commands also work as dt al.",
+        prog=cli,
+        usage=cli + " <command|" + mode + "> [options]",
+        description="Switch an installed app's language. All commands also work as dt alang.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""Commands:
-  al <language>          Relaunch in a language, e.g. al de or al en
-  al switch              Choose a language by number
-  al config              Choose platform, device and app interactively
-  al list                List app languages (or labeled fallback)
-  al devices             List connected devices
-  al reset               Restore the app's default language behavior
-  al ios <language>      Explicitly target iOS
-  al android <language>  Explicitly target Android
-  al install             Install the direct shell shortcut
-  al uninstall           Remove the shell shortcut
-  al status              Show shell installation and active app/device
-  al help                Show this help
+  alang <language>          Relaunch in a language, e.g. alang de or alang en
+  alang switch              Choose a language by number
+  alang config              Choose platform, device and app interactively
+  alang list                List app languages (or labeled fallback)
+  alang devices             List connected devices
+  alang reset               Restore the app's default language behavior
+  alang ios <language>      Explicitly target iOS
+  alang android <language>  Explicitly target Android
+  alang install             Install the direct shell shortcut
+  alang uninstall           Remove the shell shortcut
+  alang status              Show cached target and last language (no device scan)
+  alang status --refresh    Refresh device name and type
+  alang help                Show this help
 
 Examples:
-  al de
-  al switch
-  al android fr --yes
-  al ios en --dry-run
+  alang de
+  alang switch
+  alang android fr --yes
+  alang ios en --dry-run
 
-Use al config once, then switch from any directory.
-If no target is configured, al switch starts setup automatically.
+Use alang config once, then switch from any directory.
+If no target is configured, alang switch starts setup automatically.
 Use --project to prefer the current project's saved profile.""")
-    parser.add_argument("words", nargs="*", metavar="command|language", help=argparse.SUPPRESS)
+    if is_locale:
+        parser.description = "Test an iOS app's region using a temporary AppleLocale launch override."
+        parser.epilog = """Commands:
+  aloc en_GB           Relaunch with UK regional settings
+  aloc fr_CA           Relaunch with Canadian regional settings
+  aloc switch          Choose a locale by number
+  aloc list            List common regional locales
+  aloc reset           Remove only the regional override
+  aloc config          Configure the shared app/device target
+  aloc status          Show both saved overrides
+  aloc devices         List devices
+  aloc install         Install both shell shortcuts
+  aloc uninstall       Remove both shell shortcuts
+  aloc help            Show this help
+
+iOS only for independent locale changes. No device-wide settings are changed.
+Language and region overrides are preserved independently on relaunch."""
+    parser.add_argument("words", nargs="*", metavar="command|" + mode, help=argparse.SUPPRESS)
     parser.add_argument("--app", metavar="ID", help="Override the saved app identifier")
     parser.add_argument("--device", metavar="ID", help="Override the saved device")
     parser.add_argument("--project", action="store_true", help="Use the current project's saved profile")
     parser.add_argument("--source", metavar="PATH", help="Matching app project or iOS .app bundle; saved by config")
     parser.add_argument("--yes", action="store_true", help="Skip confirmation for persistent changes")
     parser.add_argument("--dry-run", action="store_true", help="Preview without changing app settings")
+    parser.add_argument("--refresh", action="store_true", help="Refresh device metadata for status")
     args = parser.parse_args(argv)
     words = args.words
     if words and words[0] == "run":
@@ -697,12 +832,14 @@ Use --project to prefer the current project's saved profile.""")
         args.platform, rest = rest[0], rest[1:]
     if rest:
         parser.error("unexpected arguments: " + " ".join(rest))
+    if args.refresh and action != "status":
+        parser.error("--refresh is only supported with status")
     if action in ("install", "uninstall", "status"):
         if args.platform or args.app or args.device or (args.project and action != "status"):
             parser.error("shell integration does not accept platform, app or device")
         shell_integration(action, args.yes, args.dry_run)
         if action == "status":
-            print_config_status(args.project)
+            print_config_status(args.project, args.refresh, args.dry_run)
         return
     if action == "devices":
         for p in ([args.platform] if args.platform else PLATFORMS):
@@ -714,8 +851,15 @@ Use --project to prefer the current project's saved profile.""")
                     raise
                 print(p + ": " + str(exc), file=sys.stderr)
         return
-    if action not in ("config", "reset", "switch", "list") and not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", action):
-        raise ToolError("Unknown language or command; use dt al list.")
+    if action not in ("config", "reset", "switch", "list"):
+        if is_locale:
+            action = normalize_region_locale(action)
+        elif not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", action):
+            raise ToolError("Unknown language or command; use dt alang list.")
+    if is_locale and action == "list":
+        for code, name in sorted(REGIONAL_LOCALES.items()):
+            print(code, name, sep="\t")
+        return
     root = project_root()
     path = config_path(root)
     local = read_config(path)
@@ -743,7 +887,7 @@ Use --project to prefer the current project's saved profile.""")
         if platform and app and requested:
             try:
                 validate_device(requested)
-                device = select_device(platform, requested)
+                device = resolve_target_device(platform, app, requested)
             except (ToolError, OSError):
                 pass
         if platform and app:
@@ -762,12 +906,18 @@ Use --project to prefer the current project's saved profile.""")
         interactive_config(root, path, config, args)
         platform, app, requested = args.platform, args.app, args.device
     if not platform:
-        raise ToolError("No active target. Run al config or al switch.")
+        raise ToolError("No active target. Run alang config or alang switch.")
+    if is_locale and platform != "ios":
+        raise ToolError("Independent regional overrides are supported only on iOS; Android per-app locales combine language and region. Use alang for Android language tags.")
     app = app or infer_app(root, platform)
     validate_app(app)
     validate_device(requested)
-    device = select_device(platform, requested)
-    if action == "switch":
+    device = getattr(args, "selected_device", None) or resolve_target_device(platform, app, requested)
+    if action == "switch" and is_locale:
+        options = [(code, "{} ({})".format(name, code))
+                   for code, name in sorted(REGIONAL_LOCALES.items(), key=lambda item: (item[1].casefold(), item[0]))]
+        action = pick("Regional locale:", options)
+    elif action == "switch":
         languages, origin = language_options(platform, device, app, root,
                                              config.get(platform, {}), args.source)
         print("Languages: " + origin)
@@ -775,14 +925,24 @@ Use --project to prefer the current project's saved profile.""")
                    for code, name in sorted(languages.items(), key=lambda item: (item[1].casefold(), item[0]))]
         action = pick("Language:", options)
     if platform == "ios":
-        launch_ios(device, app, action, args.dry_run)
+        state = read_config(target_state_path(platform, app, device[1]))
+        language = state.get("language") if is_locale else action
+        locale = action if is_locale else state.get("locale")
+        launch_ios(device, app, language, args.dry_run, locale)
     else:
         launch_android(device, app, action, args.yes, args.dry_run)
+    if not args.dry_run:
+        try:
+            remember_target(platform, app, device,
+                            language=None if is_locale else action,
+                            locale=action if is_locale else None)
+        except (OSError, ValueError) as exc:
+            print("Warning: could not save last " + mode + ": " + str(exc), file=sys.stderr)
 
 
 if __name__ == "__main__":
     try:
-        main(sys.argv[1:])
+        main(sys.argv[2:], mode=sys.argv[1])
     except (ToolError, OSError, ValueError, EOFError) as exc:
-        print("app-language: " + str(exc), file=sys.stderr)
+        print(("aloc" if sys.argv[1] == "locale" else "alang") + ": " + str(exc), file=sys.stderr)
         sys.exit(2)

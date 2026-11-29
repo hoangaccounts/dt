@@ -34,6 +34,14 @@
 
 - Corrected malformed fallback-count assertion and removed accidentally duplicated Bats tests; preserved app-specific discovery coverage.
 
+- Show device name and last successfully selected language in `al status`. Track each app/device independently, preserve selections on dry-run/failure, and label iOS overrides as temporary.
+
+- Include device type next to the device name in `al status`, with cached metadata and an explicit unknown fallback for unavailable legacy devices.
+
+- Avoid repeated full device discovery for configured language launches and status; add explicit `al status --refresh` and reuse the device selected during setup. Preserve failure handling and per-target language state.
+
+- Replace `al` with `alang` and `aloc`, sharing cached configuration and independent iOS regional/language overrides. Install migrates the dt-owned shell block; Android region-only changes are rejected.
+
 ## 2026-11-29 — Tool discovery
 
 - Simplified `dt list` and tag-filtered lists to aligned command and alias columns. Preserved diagnostics and detailed tool help.
