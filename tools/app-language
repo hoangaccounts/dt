@@ -14,6 +14,7 @@
 # DEPS: python3; iOS: Xcode; Android: adb and API 33+.
 # MISC: Change History: 2026-11-29 — Add app language testing tool.
 #   2026-11-29 — Add interactive config wizard; retain configure alias.
+#   2026-11-29 — Prioritize physical devices and list installed apps.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then

@@ -15,3 +15,5 @@
 - Added `dt al` with project defaults, device selection, iOS launch overrides, Android per-app locale/reset, and mocked tests. Real-device validation is pending.
 
 - Added interactive `dt al config` with detected app IDs, numbered device selection and saved defaults; retained `configure` alias and added wizard tests.
+
+- Changed the config wizard to choose a physical device first (simulators/emulators follow), then select an installed app by name and ID; project matches and saved defaults stay prioritized.

@@ -2,6 +2,7 @@
 """App language testing CLI.
 Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
 2026-11-29 — Rename configure to config and add guided project setup.
+2026-11-29 — Select physical devices first and discover installed application IDs.
 """
 import argparse
 import hashlib
@@ -27,11 +28,11 @@ class ToolError(Exception):
     pass
 
 
-def command(args, capture=False, dry=False):
+def command(args, capture=False, dry=False, stdin=None):
     if dry:
         print(" ".join(shlex.quote(a) for a in args))
         return ""
-    result = subprocess.run(args, text=True, stdout=subprocess.PIPE if capture else None,
+    result = subprocess.run(args, text=True, input=stdin, stdout=subprocess.PIPE if capture else None,
                             stderr=subprocess.PIPE if capture else None)
     if result.returncode:
         raise ToolError((result.stderr or result.stdout or "Command failed: " + args[0]).strip())
@@ -160,12 +161,45 @@ def android_devices():
         parts = line.split()
         if len(parts) >= 2 and parts[1] == "device":
             name = next((x[6:] for x in parts[2:] if x.startswith("model:")), parts[0])
-            devices.append(("android", parts[0], name))
+            kind = "emulator" if parts[0].startswith("emulator-") else "physical"
+            devices.append((kind, parts[0], name))
     return devices
 
 
 def devices_for(platform):
-    return ios_devices() if platform == "ios" else android_devices()
+    devices = ios_devices() if platform == "ios" else android_devices()
+    return sorted(devices, key=lambda d: (d[0] != "physical", d[2].casefold(), d[1]))
+
+
+def installed_apps(platform, device):
+    kind, identifier, _ = device
+    apps = {}
+    if platform == "ios" and kind == "physical":
+        with tempfile.TemporaryDirectory(prefix="dt-al-") as directory:
+            path = Path(directory) / "apps.json"
+            command(["xcrun", "devicectl", "device", "info", "apps", "--device",
+                     identifier, "--json-output", str(path)], capture=True)
+            records = json.loads(path.read_text())["result"]["apps"]
+            for record in records:
+                bundle = record.get("bundleIdentifier")
+                if bundle:
+                    apps[bundle] = record.get("name") or bundle
+    elif platform == "ios":
+        listing = command(["xcrun", "simctl", "listapps", identifier], capture=True)
+        data = json.loads(command(["plutil", "-convert", "json", "-o", "-", "-"],
+                                  capture=True, stdin=listing))
+        for bundle, record in data.items():
+            if record.get("ApplicationType") == "System":
+                continue
+            apps[bundle] = record.get("CFBundleDisplayName") or record.get("CFBundleName") or bundle
+    else:
+        listing = command(["adb", "-s", identifier, "shell", "pm", "list", "packages", "-3"], capture=True)
+        for line in listing.splitlines():
+            if line.startswith("package:"):
+                bundle = line[len("package:"):].strip()
+                apps[bundle] = bundle
+    return {bundle: name for bundle, name in apps.items()
+            if not (platform == "ios" and bundle.startswith("com.apple."))}
 
 
 def select_device(platform, requested):
@@ -202,29 +236,45 @@ def interactive_config(root, path, config, args):
         args.platform = pick("Platform:", [(p, p) for p in PLATFORMS],
                              detected[0] if len(detected) == 1 else None)
     saved = config.get(args.platform, {})
-    if not args.app:
-        candidates = app_candidates(root, args.platform)
-        previous = saved.get("app")
-        if previous and previous not in candidates:
-            candidates.insert(0, previous)
-        if candidates:
-            options = [(a, a) for a in candidates] + [("", "Enter another app ID")]
-            default = previous or (candidates[0] if len(candidates) == 1 else None)
-            args.app = pick("App identifier:", options, default)
-        if not args.app:
-            args.app = input("Enter bundle ID / application ID: ").strip()
-    validate_app(args.app)
+    devices = devices_for(args.platform)
+    if not devices:
+        raise ToolError("No connected devices. Connect a device or boot a simulator.")
     if not args.device:
-        devices = devices_for(args.platform)
-        if not devices:
-            raise ToolError("No connected devices. Connect a device or boot a simulator, then run dt al config.")
-        options = [(identifier, "{} ({}, {})".format(name, kind, identifier))
+        options = [(identifier, "{} ({})".format(name, kind))
                    for kind, identifier, name in devices]
         previous = saved.get("device")
         default = previous if any(v == previous for v, _ in options) else None
         if default is None and len(options) == 1:
             default = options[0][0]
         args.device = pick("Device:", options, default)
+    device = next((d for d in devices if d[1] == args.device), None)
+    if device is None:
+        raise ToolError("Selected device is not available.")
+    if not args.app:
+        candidates = app_candidates(root, args.platform)
+        previous = saved.get("app")
+        try:
+            installed = installed_apps(args.platform, device)
+        except (ToolError, OSError, ValueError, KeyError) as exc:
+            print("Warning: could not list installed apps: " + str(exc), file=sys.stderr)
+            installed = {}
+        # Project IDs and the previous selection precede other installed apps.
+        preferred = list(dict.fromkeys(([previous] if previous else []) + candidates))
+        ordered = preferred + sorted((a for a in installed if a not in preferred),
+                                     key=lambda a: (installed[a].casefold(), a))
+        options = []
+        for bundle in ordered:
+            name = installed.get(bundle, bundle)
+            label = "{} — {}".format(name, bundle) if name != bundle else bundle
+            options.append((bundle, label))
+        options.append(("", "Enter another app ID"))
+        default = previous or (candidates[0] if len(candidates) == 1 else None)
+        if default is None and len(ordered) == 1:
+            default = ordered[0]
+        args.app = pick("App:", options, default)
+        if not args.app:
+            args.app = input("Enter bundle ID / application ID: ").strip()
+    validate_app(args.app)
     print("Selected: {} | {} | {}".format(args.platform, args.app, args.device))
     save_config(path, config, args)
 

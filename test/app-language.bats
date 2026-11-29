@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # Change History: 2026-11-29 — Add mocked language switching tests.
 # 2026-11-29 — Cover interactive config and saved default reuse.
+# 2026-11-29 — Cover physical-first ordering and installed app discovery.
 load "support/test_helpers.bash"
 setup() {
   export HOME="$(make_temp_home)"
@@ -12,6 +13,13 @@ setup() {
 case "$1 $2" in
   "simctl list") echo '{"devices":{"iOS":[{"state":"Booted","udid":"SIM-123","name":"Simulator"}]}}' ;;
   "xcdevice list") echo '[{"available":true,"simulator":false,"platform":"com.apple.platform.iphoneos","identifier":"PHONE-123","name":"Phone"}]' ;;
+  "devicectl device")
+    if [[ "$3 $4" == "info apps" ]]; then
+      printf '%s' '{"result":{"apps":[{"bundleIdentifier":"com.example.app","name":"Demo"},{"bundleIdentifier":"com.example.other","name":"Other"},{"bundleIdentifier":"com.apple.Preferences","name":"Settings"}]}}' >"${!#}"
+    else
+      printf '%s\n' "$@"
+    fi ;;
+  "simctl listapps") echo '{}' ;;
   *) printf '%s\n' "$@" ;;
 esac
 EOF
@@ -26,7 +34,12 @@ case "$*" in
   *) printf '%s\n' "$@" ;;
 esac
 EOF
-  chmod +x "$HOME/bin/xcrun" "$HOME/bin/adb"
+  cat >"$HOME/bin/plutil" <<'EOF'
+#!/usr/bin/env bash
+cat >/dev/null
+echo '{"com.example.app":{"ApplicationType":"User","CFBundleDisplayName":"Demo"}}'
+EOF
+  chmod +x "$HOME/bin/xcrun" "$HOME/bin/adb" "$HOME/bin/plutil"
 }
 teardown() { rm -rf "$HOME"; }
 
@@ -74,7 +87,7 @@ teardown() { rm -rf "$HOME"; }
 @test "interactive config detects app and lets user choose physical device" {
   mkdir -p Demo.xcodeproj
   printf 'PRODUCT_BUNDLE_IDENTIFIER = com.example.app;\n' > Demo.xcodeproj/project.pbxproj
-  run bash -c 'printf "\n\n2\n" | "$1" al config --yes' _ "$(dt_bin)"
+  run bash -c 'printf "\n1\n\n" | "$1" al config --yes' _ "$(dt_bin)"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Selected: ios | com.example.app | PHONE-123"* ]]
   run "$(dt_bin)" al de --dry-run
@@ -85,7 +98,18 @@ teardown() { rm -rf "$HOME"; }
   [[ "$output" == *"Selected: ios | com.example.app | PHONE-123"* ]]
 }
 @test "interactive config dry run does not save defaults" {
-  run bash -c 'printf "1\ncom.example.app\n1\n" | "$1" al config --dry-run' _ "$(dt_bin)"
+  run bash -c 'printf "1\n1\n1\n" | "$1" al config --dry-run' _ "$(dt_bin)"
   [ "$status" -eq 0 ]
   [ ! -d "$HOME/.dt/app-language" ]
+}
+
+@test "physical devices first and installed apps selectable without project metadata" {
+  run bash -c 'printf "1\n1\n2\n" | "$1" al config --yes' _ "$(dt_bin)"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1. Phone (physical)"* ]]
+  [[ "$output" == *"2. Simulator (simulator)"* ]]
+  [[ "$output" == *"1. Demo — com.example.app"* ]]
+  [[ "$output" == *"2. Other — com.example.other"* ]]
+  [[ "$output" != *"com.apple.Preferences"* ]]
+  [[ "$output" == *"Selected: ios | com.example.other | PHONE-123"* ]]
 }

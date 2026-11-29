@@ -68,10 +68,11 @@ dt al android fr --app com.example.app --yes
 dt al android reset --yes
 ```
 
-The config wizard suggests detected project and app IDs, lists connected devices by name, and remembers previous choices. For automation, use `dt al config ios --app com.example.app --device YOUR_UDID --yes`. Platform detection uses project markers; explicit platform and device overrides are available. Defaults stay under `~/.dt/app-language/`, keyed by local project. The list contains 21 common language codes; other language tags are accepted if the app supports them. iOS uses temporary launch arguments. Android requires API 33+ and persists the per-app locale until reset. Android changes and configuration writes require confirmation or `--yes`. Use `--dry-run` to inspect commands without changing app settings (device discovery still runs). No global device locale is changed.
+The config wizard lists physical devices first, then simulators/emulators. After device selection it lists app names and installed IDs (Android package IDs), prioritizing project matches and saved choices. Manual entry is a fallback. For automation, use `dt al config ios --app com.example.app --device YOUR_UDID --yes`. Platform detection uses project markers; explicit platform and device overrides are available. Defaults stay under `~/.dt/app-language/`, keyed by local project. The list contains 21 common language codes; other language tags are accepted if the app supports them. iOS uses temporary launch arguments. Android requires API 33+ and persists the per-app locale until reset. Android changes and configuration writes require confirmation or `--yes`. Use `--dry-run` to inspect commands without changing app settings (device discovery still runs). No global device locale is changed.
 
 Change History: 2026-11-29 — Added language testing tool.
 2026-11-29 — Added interactive `config` wizard; retained `configure` as a compatibility alias.
+2026-11-29 — Physical devices first; select installed apps from a numbered list.
 
 ---
 
