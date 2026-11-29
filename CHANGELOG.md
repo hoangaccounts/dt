@@ -25,3 +25,5 @@
 - Replaced generic argparse usage with explicit `al <language>`, `al switch`, `al config`, platform overrides and examples in help; added regression coverage.
 
 - Made the last configured app/device globally active; first-use `al switch` opens setup and continues to language selection. Retained explicit project profiles and compatibility with unambiguous legacy configurations.
+
+- Corrected Android switch regression test to provide a complete explicit target after introducing first-use setup; added separate Android first-use setup coverage.

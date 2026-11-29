@@ -6,6 +6,7 @@
 # 2026-11-29 — Cover numbered language switching and invalid selection.
 # 2026-11-29 — Verify direct command help.
 # 2026-11-29 — Cover global target reuse, project profiles and first-use switch.
+# 2026-11-29 — Supply complete Android target in direct-switch test and cover Android first-use setup.
 load "support/test_helpers.bash"
 setup() {
   export HOME="$(make_temp_home)"
@@ -32,6 +33,7 @@ EOF
 case "$*" in
   "devices -l") printf 'List of devices attached\nSERIAL-123 device model:Test\n' ;;
   *"getprop ro.build.version.sdk") echo 34 ;;
+  *"pm list packages -3") echo 'package:com.example.app' ;;
   *"resolve-activity"*) echo 'com.example.app/.MainActivity' ;;
   *"set-app-locales"*) : ;;
   *"get-app-locales"*) echo 'Locales for com.example.app for user 0 are [fr]' ;;
@@ -184,7 +186,7 @@ teardown() { rm -rf "$HOME"; }
   [[ "$output" == *"(de)"* ]]
 }
 @test "switch accepts Android platform and selected language" {
-  run bash -c 'printf "7\n" | "$1" al switch android --app com.example.app --dry-run' _ "$(dt_bin)"
+  run bash -c 'printf "7\n" | "$1" al switch android --app com.example.app --device SERIAL-123 --dry-run' _ "$(dt_bin)"
   [ "$status" -eq 0 ]
   [[ "$output" == *"7. French (fr)"* ]]
   [[ "$output" == *"--locales fr"* ]]
@@ -251,4 +253,14 @@ teardown() { rm -rf "$HOME"; }
   run "$(dt_bin)" al de --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"--device PHONE-123"* ]]
+}
+
+@test "unconfigured Android switch opens setup and then selects language" {
+  run bash -c 'printf "1\n1\n7\n" | "$1" al switch android --yes' _ "$(dt_bin)"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Starting setup"* ]]
+  [[ "$output" == *"Selected: android | com.example.app | SERIAL-123"* ]]
+  [[ "$output" == *"7. French (fr)"* ]]
+  [[ "$output" == *"force-stop"* ]]
+  [ -f "$HOME/.dt/app-language/active.json" ]
 }
