@@ -23,3 +23,5 @@
 - Added `al switch` to select a language by number from an alphabetical menu of names and codes, retaining direct language-code commands.
 
 - Replaced generic argparse usage with explicit `al <language>`, `al switch`, `al config`, platform overrides and examples in help; added regression coverage.
+
+- Made the last configured app/device globally active; first-use `al switch` opens setup and continues to language selection. Retained explicit project profiles and compatibility with unambiguous legacy configurations.

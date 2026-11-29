@@ -5,6 +5,7 @@
 # 2026-11-29 — Test shell shortcut lifecycle and existing alias protection.
 # 2026-11-29 — Cover numbered language switching and invalid selection.
 # 2026-11-29 — Verify direct command help.
+# 2026-11-29 — Cover global target reuse, project profiles and first-use switch.
 load "support/test_helpers.bash"
 setup() {
   export HOME="$(make_temp_home)"
@@ -203,4 +204,51 @@ teardown() { rm -rf "$HOME"; }
   run "$(dt_bin)" help al
   [ "$status" -eq 0 ]
   [[ "$output" == *"al <language>"* ]]
+}
+
+@test "active app and device are reusable from any directory" {
+  run "$(dt_bin)" al config ios --app com.example.app --device PHONE-123 --yes
+  [ "$status" -eq 0 ]
+  mkdir "$HOME/elsewhere"
+  cd "$HOME/elsewhere"
+  run bash -c 'printf "8\n" | "$1" al switch --dry-run' _ "$(dt_bin)"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"--device PHONE-123"* ]]
+  [[ "$output" == *"(de)"* ]]
+  [[ "$output" != *"Starting setup"* ]]
+}
+@test "unconfigured switch launches config then language selection" {
+  run bash -c 'printf "1\n1\n1\n8\n" | "$1" al switch --yes' _ "$(dt_bin)"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Starting setup"* ]]
+  [[ "$output" == *"Saved ios defaults globally."* ]]
+  [[ "$output" == *"8. German (de)"* ]]
+  [[ "$output" == *"(de)"* ]]
+  [ -f "$HOME/.dt/app-language/active.json" ]
+}
+@test "explicit project profile overrides active global target" {
+  mkdir Demo.xcodeproj
+  run "$(dt_bin)" al config ios --app com.example.app --device PHONE-123 --yes
+  [ "$status" -eq 0 ]
+  mkdir "$HOME/elsewhere"
+  cd "$HOME/elsewhere"
+  run "$(dt_bin)" al config ios --app com.example.other --device SIM-123 --yes
+  [ "$status" -eq 0 ]
+  cd "$HOME/project"
+  run "$(dt_bin)" al de --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"SIM-123 com.example.other"* ]]
+  run "$(dt_bin)" al de --project --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"PHONE-123"* ]]
+  [[ "$output" == *"com.example.app"* ]]
+}
+@test "single legacy project target works from another directory" {
+  mkdir -p "$HOME/.dt/app-language"
+  printf '%s\n' '{"ios":{"app":"com.example.app","device":"PHONE-123"}}' > "$HOME/.dt/app-language/legacy.json"
+  mkdir "$HOME/elsewhere"
+  cd "$HOME/elsewhere"
+  run "$(dt_bin)" al de --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"--device PHONE-123"* ]]
 }

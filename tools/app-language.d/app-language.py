@@ -6,6 +6,7 @@ Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
 2026-11-29 — Add reversible Bash/Zsh al shell shortcut.
 2026-11-29 — Add numbered interactive language selection via switch.
 2026-11-29 — Replace generic argparse help with explicit command usage.
+2026-11-29 — Global active target, project profiles and automatic first-use setup.
 """
 import argparse
 import hashlib
@@ -67,6 +68,34 @@ def config_path(root):
     return Path.home() / ".dt" / "app-language" / (key + ".json")
 
 
+def global_config_path():
+    return Path.home() / ".dt" / "app-language" / "active.json"
+
+
+def read_config(path):
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
+def legacy_target():
+    # Existing project-only configurations can be reused if unambiguous.
+    targets = set()
+    for path in global_config_path().parent.glob("*.json"):
+        if path == global_config_path():
+            continue
+        try:
+            profile = read_config(path)
+        except (OSError, ValueError):
+            continue
+        for platform in PLATFORMS:
+            target = profile.get(platform, {})
+            if target.get("app") and target.get("device"):
+                targets.add((platform, target["app"], target["device"]))
+    if len(targets) == 1:
+        platform, app, device = next(iter(targets))
+        return {"active": platform, platform: {"app": app, "device": device}}
+    return {}
+
+
 def confirm(message, yes):
     print(message)
     if yes:
@@ -87,16 +116,7 @@ def validate_device(device):
         raise ToolError("Invalid device identifier.")
 
 
-def save_config(path, config, args):
-    if not args.platform or not args.app:
-        raise ToolError("config requires ios or android and --app ID")
-    validate_app(args.app)
-    validate_device(args.device)
-    config[args.platform] = {"app": args.app, "device": args.device}
-    if args.dry_run:
-        print("Would save defaults to " + str(path))
-        return
-    confirm("Save project defaults to " + str(path), args.yes)
+def write_config(path, config):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(dir=str(path.parent), prefix=".app-language-")
     try:
@@ -107,7 +127,32 @@ def save_config(path, config, args):
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
-    print("Saved " + args.platform + " defaults.")
+
+
+def save_config(path, config, args):
+    if not args.platform or not args.app:
+        raise ToolError("config requires ios or android and --app ID")
+    validate_app(args.app)
+    validate_device(args.device)
+    target = {"app": args.app, "device": args.device}
+    active_path = global_config_path()
+    active = read_config(active_path) or legacy_target()
+    active[args.platform] = target
+    active["active"] = args.platform
+    save_project = bool(platforms(project_root()) or path.is_file() or args.project)
+    if args.dry_run:
+        print("Would save global defaults to " + str(active_path))
+        if save_project:
+            print("Would also save project defaults to " + str(path))
+        return
+    confirm("Save active app and device for use from any directory?", args.yes)
+    write_config(active_path, active)
+    if save_project:
+        project = read_config(path)
+        project[args.platform] = target
+        project["active"] = args.platform
+        write_config(path, project)
+    print("Saved " + args.platform + " defaults globally.")
 
 
 def app_candidates(root, platform):
@@ -233,11 +278,14 @@ def pick(title, options, default=None):
 
 
 def interactive_config(root, path, config, args):
-    print("App language configuration: " + str(root))
-    detected = platforms(root) or [p for p in PLATFORMS if p in config]
+    print("App language configuration")
+    detected = platforms(root)
     if not args.platform:
-        args.platform = pick("Platform:", [(p, p) for p in PLATFORMS],
-                             detected[0] if len(detected) == 1 else None)
+        default = detected[0] if len(detected) == 1 else config.get("active")
+        if default not in PLATFORMS:
+            saved_platforms = [p for p in PLATFORMS if p in config]
+            default = saved_platforms[0] if len(saved_platforms) == 1 else None
+        args.platform = pick("Platform:", [(p, p) for p in PLATFORMS], default)
     saved = config.get(args.platform, {})
     devices = devices_for(args.platform)
     if not devices:
@@ -424,10 +472,13 @@ Examples:
   al android fr --yes
   al ios en --dry-run
 
-Run from your app repository. Use al config once to save defaults.""")
+Use al config once, then switch from any directory.
+If no target is configured, al switch starts setup automatically.
+Use --project to prefer the current project's saved profile.""")
     parser.add_argument("words", nargs="*", metavar="command|language", help=argparse.SUPPRESS)
     parser.add_argument("--app", metavar="ID", help="Override the saved app identifier")
     parser.add_argument("--device", metavar="ID", help="Override the saved device")
+    parser.add_argument("--project", action="store_true", help="Use the current project's saved profile")
     parser.add_argument("--yes", action="store_true", help="Skip confirmation for persistent changes")
     parser.add_argument("--dry-run", action="store_true", help="Preview without changing app settings")
     args = parser.parse_args(argv)
@@ -448,7 +499,7 @@ Run from your app repository. Use al config once to save defaults.""")
     if rest:
         parser.error("unexpected arguments: " + " ".join(rest))
     if action in ("install", "uninstall", "status"):
-        if args.platform or args.app or args.device:
+        if args.platform or args.app or args.device or args.project:
             parser.error("shell integration does not accept platform, app or device")
         shell_integration(action, args.yes, args.dry_run)
         return
@@ -470,21 +521,36 @@ Run from your app repository. Use al config once to save defaults.""")
         raise ToolError("Unknown language or command; use dt al list.")
     root = project_root()
     path = config_path(root)
-    config = json.loads(path.read_text()) if path.is_file() else {}
+    local = read_config(path)
+    active = read_config(global_config_path()) or legacy_target()
+    # Explicit --project opts into local settings; otherwise the active global
+    # target takes priority, regardless of the current working directory.
+    config = local if args.project else {**local, **active}
     if action == "config":
         if args.platform and args.app and args.device:
             save_config(path, config, args)
         else:
             interactive_config(root, path, config, args)
         return
-    detected = platforms(root) or [p for p in PLATFORMS if p in config]
-    platform = args.platform or (detected[0] if len(detected) == 1 else None)
-    if not platform:
-        raise ToolError("Platform ambiguous or unknown; specify ios or android.")
+    detected = platforms(root)
+    preferred = config.get("active")
+    if preferred not in PLATFORMS:
+        configured = [p for p in PLATFORMS if p in config]
+        preferred = configured[0] if len(configured) == 1 else None
+    platform = args.platform or preferred or (detected[0] if len(detected) == 1 else None)
     saved = config.get(platform, {})
-    app = args.app or saved.get("app") or infer_app(root, platform)
-    validate_app(app)
+    app = args.app or saved.get("app")
     requested = args.device or saved.get("device")
+    # A first-use switch must select and save a target before offering languages.
+    if action == "switch" and not (platform and app and requested):
+        print("No complete app/device configuration. Starting setup.")
+        args.platform, args.app, args.device = platform, app, requested
+        interactive_config(root, path, config, args)
+        platform, app, requested = args.platform, args.app, args.device
+    if not platform:
+        raise ToolError("No active target. Run al config or al switch.")
+    app = app or infer_app(root, platform)
+    validate_app(app)
     validate_device(requested)
     device = select_device(platform, requested)
     if action == "switch":

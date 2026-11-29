@@ -19,7 +19,8 @@
 #   dt al status
 # SAFETY: confirm
 # DESCRIPTION: iOS launch overrides are temporary; Android app locales persist.
-#   Configure project-local defaults once. Ambiguous targets require explicit selection.
+#   Configure an active app/device once, then use al from any directory.
+#   First-use switch opens setup automatically; --project uses a local profile.
 #   Install enables the direct al shell function in Bash/Zsh; uninstall removes only its own block.
 # DEPS: python3; iOS: Xcode; Android: adb and API 33+.
 # MISC: Change History: 2026-11-29 — Add app language testing tool.
@@ -28,6 +29,7 @@
 #   2026-11-29 — Add direct al shell integration, install/uninstall/status.
 #   2026-11-29 — Add interactive numbered language switch.
 #   2026-11-29 — Document direct language-code syntax in help.
+#   2026-11-29 — Global defaults and automatic first-use setup.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then
