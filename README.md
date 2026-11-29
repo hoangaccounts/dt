@@ -2,7 +2,7 @@
 
 I built a little CLI toolbox I use every day — it helps me stay oriented, cut friction, and keep repos consistent. It also adds some guardrails for AI-assisted coding.
 
-- **Discover tools:** `dt list`, `dt tags`
+- **Discover tools:** `dt list` (command and alias columns), `dt tags`; use `dt help <command>` for descriptions and versions.
 - **Read help:** `dt help <tool>` or `dt <tool>`
 - **Run tools:** `dt <tool> [args...]`
 
@@ -254,3 +254,5 @@ Keep tags strict and lowercase. Run `./dt tags` to see the approved list.
 ## License
 
 MIT — see `LICENSE`.
+
+<!-- Change History: 2026-11-29 — Document compact dt list and detailed help; preserve merged language/locale documentation. -->

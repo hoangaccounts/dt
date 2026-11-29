@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-11-29 — Verify compact list columns, omitted metadata and tag filtering.
 
 load "support/test_helpers.bash"
 
@@ -6,6 +7,20 @@ load "support/test_helpers.bash"
   run "$(dt_bin)" list
   [ "$status" -eq 0 ]
   [[ "$output" == *"git-aliases"* ]]
+  [[ "${lines[0]}" =~ ^COMMAND[[:space:]]+ALIAS$ ]]
+  [[ "$output" != *"(v0."* ]]
+  [[ "$output" != *"Curated Git aliases"* ]]
+  printf '%s\n' "$output" | grep -E '^git-aliases[[:space:]]+ga$'
+  printf '%s\n' "$output" | grep -E '^docs$'
+}
+
+@test "dt list tag filter keeps compact format" {
+  run "$(dt_bin)" list -t git
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" =~ ^COMMAND[[:space:]]+ALIAS$ ]]
+  printf '%s\n' "$output" | grep -E '^git-aliases[[:space:]]+ga$'
+  ! printf '%s\n' "$output" | grep -E '^docs([[:space:]]|$)'
+  [[ "$output" != *"(v0."* ]]
 }
 
 @test "dt tags reports approved tag counts" {
