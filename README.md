@@ -56,6 +56,18 @@ chmod +x dt bootstrap tools/*
 
 ### app-language
 
+Install the optional direct shell shortcut once, just like `jd`:
+
+```bash
+dt al install
+# Open a new terminal (or source your shell rc).
+al config
+al de
+al list
+```
+
+`dt al status` reports the shortcut; `dt al uninstall` removes only the dt-owned shell block and keeps app/device preferences. Existing `al` aliases/functions are not replaced. Bash and Zsh are supported. All commands also work with the `dt al` prefix.
+
 From your app repository, configure defaults once:
 
 ```bash
@@ -73,6 +85,7 @@ The config wizard lists physical devices first, then simulators/emulators. After
 Change History: 2026-11-29 — Added language testing tool.
 2026-11-29 — Added interactive `config` wizard; retained `configure` as a compatibility alias.
 2026-11-29 — Physical devices first; select installed apps from a numbered list.
+2026-11-29 — Added reversible direct `al` shell shortcut.
 
 ---
 

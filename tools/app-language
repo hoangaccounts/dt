@@ -8,13 +8,18 @@
 #   dt al config <ios|android> --app ID --device ID [--yes]
 #   dt al list
 #   dt al devices [ios|android]
+#   dt al install [--yes] [--dry-run]
+#   dt al uninstall [--yes] [--dry-run]
+#   dt al status
 # SAFETY: confirm
 # DESCRIPTION: iOS launch overrides are temporary; Android app locales persist.
 #   Configure project-local defaults once. Ambiguous targets require explicit selection.
+#   Install enables the direct al shell function in Bash/Zsh; uninstall removes only its own block.
 # DEPS: python3; iOS: Xcode; Android: adb and API 33+.
 # MISC: Change History: 2026-11-29 — Add app language testing tool.
 #   2026-11-29 — Add interactive config wizard; retain configure alias.
 #   2026-11-29 — Prioritize physical devices and list installed apps.
+#   2026-11-29 — Add direct al shell integration, install/uninstall/status.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then

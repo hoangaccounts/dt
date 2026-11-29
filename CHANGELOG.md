@@ -17,3 +17,5 @@
 - Added interactive `dt al config` with detected app IDs, numbered device selection and saved defaults; retained `configure` alias and added wizard tests.
 
 - Changed the config wizard to choose a physical device first (simulators/emulators follow), then select an installed app by name and ID; project matches and saved defaults stay prioritized.
+
+- Added `dt al install`, `uninstall`, and `status` for direct `al` usage in Bash/Zsh; configuration survives uninstall. Added shell lifecycle tests.

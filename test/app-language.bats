@@ -2,6 +2,7 @@
 # Change History: 2026-11-29 — Add mocked language switching tests.
 # 2026-11-29 — Cover interactive config and saved default reuse.
 # 2026-11-29 — Cover physical-first ordering and installed app discovery.
+# 2026-11-29 — Test shell shortcut lifecycle and existing alias protection.
 load "support/test_helpers.bash"
 setup() {
   export HOME="$(make_temp_home)"
@@ -112,4 +113,57 @@ teardown() { rm -rf "$HOME"; }
   [[ "$output" == *"2. Other — com.example.other"* ]]
   [[ "$output" != *"com.apple.Preferences"* ]]
   [[ "$output" == *"Selected: ios | com.example.other | PHONE-123"* ]]
+}
+
+@test "al install is idempotent and direct shortcut forwards arguments" {
+  export SHELL=/bin/bash
+  printf '# user configuration\n' > "$HOME/.bashrc"
+  run "$(dt_bin)" al install --yes
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al install --yes
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^# dt:app-language start$' "$HOME/.bashrc")" -eq 1 ]
+  export PATH="$(repo_root):$PATH"
+  run bash --noprofile --norc -c 'source "$HOME/.bashrc"; al list'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *German* ]]
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Installed: yes"* ]]
+  run "$(dt_bin)" al uninstall --yes
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/.bashrc")" = '# user configuration' ]
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Installed: no"* ]]
+}
+
+@test "al install refuses to replace existing alias" {
+  export SHELL=/bin/bash
+  printf "alias al='ls -a'\n" > "$HOME/.bashrc"
+  run "$(dt_bin)" al install --yes
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Existing al shortcut"* ]]
+  [ "$(cat "$HOME/.bashrc")" = "alias al='ls -a'" ]
+}
+
+@test "al install dry run leaves zshrc untouched" {
+  export SHELL=/bin/zsh
+  run "$(dt_bin)" al install --dry-run
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.zshrc" ]
+}
+
+@test "al install adds a zsh shortcut and uninstall preserves project config" {
+  export SHELL=/bin/zsh
+  run "$(dt_bin)" al config ios --app com.example.app --device PHONE-123 --yes
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al install --yes
+  [ "$status" -eq 0 ]
+  grep -Fq 'al() { command dt al "$@"; }' "$HOME/.zshrc"
+  run "$(dt_bin)" al uninstall --yes
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al de --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"--device PHONE-123"* ]]
 }

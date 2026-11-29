@@ -3,6 +3,7 @@
 Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
 2026-11-29 — Rename configure to config and add guided project setup.
 2026-11-29 — Select physical devices first and discover installed application IDs.
+2026-11-29 — Add reversible Bash/Zsh al shell shortcut.
 """
 import argparse
 import hashlib
@@ -322,6 +323,79 @@ def launch_android(device, app, language, yes, dry):
     command(adb + ["am", "start", "-n", activity], dry=dry)
 
 
+MARKER_START = "# dt:app-language start"
+MARKER_END = "# dt:app-language end"
+SHELL_BLOCK = (
+    MARKER_START + "\n"
+    'if ! command -v al >/dev/null 2>&1; then\n'
+    '  al() { command dt al "$@"; }\n'
+    'fi\n' + MARKER_END + "\n"
+)
+
+
+def shell_rc_files():
+    home = Path.home()
+    return [home / name for name in (".zshrc", ".bashrc", ".bash_profile")]
+
+
+def shell_integration(action, yes, dry):
+    files = shell_rc_files()
+    if action == "install":
+        targets = [p for p in files if p.is_file()]
+        # Match jump-dir's existing-rc convention, and ensure the active shell
+        # gets its own rc even if only another shell's rc currently exists.
+        active = files[0] if Path(os.environ.get("SHELL", "bash")).name == "zsh" else files[1]
+        if active not in targets:
+            targets.append(active)
+    else:
+        targets = [p for p in files if p.is_file()]
+    edits = []
+    installed = []
+    for path in targets:
+        # Keep original line endings and preserve existing file permissions/symlinks.
+        original = path.read_bytes().decode("utf-8") if path.is_file() else ""
+        pattern = re.compile(r"(?m)^" + re.escape(MARKER_START) + r"\r?\n.*?^" +
+                             re.escape(MARKER_END) + r"(?:\r?\n|$)", re.S | re.M)
+        matches = list(pattern.finditer(original))
+        starts = len(re.findall(r"(?m)^" + re.escape(MARKER_START) + r"\r?$", original))
+        ends = len(re.findall(r"(?m)^" + re.escape(MARKER_END) + r"\r?$", original))
+        if starts != len(matches) or ends != len(matches) or len(matches) > 1:
+            raise ToolError("Malformed dt app-language markers in " + str(path) +
+                            "; inspect manually before proceeding.")
+        if matches:
+            installed.append(path)
+        if action == "install" and not matches:
+            # Do not append if an obvious user-defined al alias/function exists.
+            if re.search(r"(?m)^\s*(?:alias\s+al=|(?:function\s+)?al\s*\(\s*\)|function\s+al\b)", original):
+                raise ToolError("Existing al shortcut in " + str(path) + "; not overwriting it.")
+            separator = "" if not original or original.endswith("\n") else "\n"
+            edits.append((path, original + separator + SHELL_BLOCK))
+        elif action == "uninstall" and matches:
+            edits.append((path, pattern.sub("", original)))
+    if action == "status":
+        print("Installed: " + ("yes" if installed else "no"))
+        for path in installed:
+            print(path)
+        return
+    if not edits:
+        print("Shell shortcut already " + ("installed." if action == "install" else "removed."))
+        return
+    message = ("Install" if action == "install" else "Remove") + " dt-owned al shortcut in:\n"
+    message += "\n".join("  " + str(path) for path, _ in edits)
+    if dry:
+        print(message)
+        return
+    confirm(message, yes)
+    for path, contents in edits:
+        path.write_bytes(contents.encode("utf-8"))
+    if action == "install":
+        print("Installed. Open a new terminal, then run: al config")
+        print("If al already exists in your shell, the existing command is preserved.")
+    else:
+        print("Removed. Open a new terminal to clear the shell function.")
+        print("Saved app/device configurations have been preserved.")
+
+
 def main(argv):
     parser = argparse.ArgumentParser(prog="dt al")
     parser.add_argument("words", nargs="*")
@@ -346,6 +420,11 @@ def main(argv):
         args.platform, rest = rest[0], rest[1:]
     if rest:
         parser.error("unexpected arguments: " + " ".join(rest))
+    if action in ("install", "uninstall", "status"):
+        if args.platform or args.app or args.device:
+            parser.error("shell integration does not accept platform, app or device")
+        shell_integration(action, args.yes, args.dry_run)
+        return
     if action == "list":
         for code, name in sorted(LANGUAGES.items()):
             print(code, name, sep="\t")
