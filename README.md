@@ -62,6 +62,7 @@ Install the optional direct shell shortcut once, just like `jd`:
 dt al install
 # Open a new terminal (or source your shell rc).
 al config
+al switch # select a numbered language
 al de
 al list
 ```
@@ -73,6 +74,7 @@ From your app repository, configure defaults once:
 ```bash
 dt al config # choose platform, app and device interactively
 dt al devices
+dt al switch
 dt al de
 dt al en
 dt al list
@@ -86,6 +88,7 @@ Change History: 2026-11-29 — Added language testing tool.
 2026-11-29 — Added interactive `config` wizard; retained `configure` as a compatibility alias.
 2026-11-29 — Physical devices first; select installed apps from a numbered list.
 2026-11-29 — Added reversible direct `al` shell shortcut.
+2026-11-29 — Added `al switch` for numbered language selection, ordered alphabetically by language name.
 
 ---
 

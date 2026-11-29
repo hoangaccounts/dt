@@ -19,3 +19,5 @@
 - Changed the config wizard to choose a physical device first (simulators/emulators follow), then select an installed app by name and ID; project matches and saved defaults stay prioritized.
 
 - Added `dt al install`, `uninstall`, and `status` for direct `al` usage in Bash/Zsh; configuration survives uninstall. Added shell lifecycle tests.
+
+- Added `al switch` to select a language by number from an alphabetical menu of names and codes, retaining direct language-code commands.

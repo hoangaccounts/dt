@@ -4,6 +4,7 @@ Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
 2026-11-29 — Rename configure to config and add guided project setup.
 2026-11-29 — Select physical devices first and discover installed application IDs.
 2026-11-29 — Add reversible Bash/Zsh al shell shortcut.
+2026-11-29 — Add numbered interactive language selection via switch.
 """
 import argparse
 import hashlib
@@ -416,7 +417,7 @@ def main(argv):
     action, rest = words[0], words[1:]
     if action == "configure":  # Backward compatibility.
         action = "config"
-    if action in ("devices", "config") and rest and rest[0] in PLATFORMS and not args.platform:
+    if action in ("devices", "config", "switch") and rest and rest[0] in PLATFORMS and not args.platform:
         args.platform, rest = rest[0], rest[1:]
     if rest:
         parser.error("unexpected arguments: " + " ".join(rest))
@@ -439,7 +440,7 @@ def main(argv):
                     raise
                 print(p + ": " + str(exc), file=sys.stderr)
         return
-    if action not in ("config", "reset") and not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", action):
+    if action not in ("config", "reset", "switch") and not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", action):
         raise ToolError("Unknown language or command; use dt al list.")
     root = project_root()
     path = config_path(root)
@@ -460,6 +461,10 @@ def main(argv):
     requested = args.device or saved.get("device")
     validate_device(requested)
     device = select_device(platform, requested)
+    if action == "switch":
+        options = [(code, "{} ({})".format(name, code))
+                   for code, name in sorted(LANGUAGES.items(), key=lambda item: item[1].casefold())]
+        action = pick("Language:", options)
     if platform == "ios":
         launch_ios(device, app, action, args.dry_run)
     else:

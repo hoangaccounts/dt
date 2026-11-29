@@ -3,6 +3,7 @@
 # 2026-11-29 — Cover interactive config and saved default reuse.
 # 2026-11-29 — Cover physical-first ordering and installed app discovery.
 # 2026-11-29 — Test shell shortcut lifecycle and existing alias protection.
+# 2026-11-29 — Cover numbered language switching and invalid selection.
 load "support/test_helpers.bash"
 setup() {
   export HOME="$(make_temp_home)"
@@ -166,4 +167,23 @@ teardown() { rm -rf "$HOME"; }
   run "$(dt_bin)" al de --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"--device PHONE-123"* ]]
+}
+
+@test "switch lists names and codes and accepts a number" {
+  run "$(dt_bin)" al config ios --app com.example.app --device PHONE-123 --yes
+  [ "$status" -eq 0 ]
+  run bash -c 'printf "0\n999\n8\n" | "$1" al switch --dry-run' _ "$(dt_bin)"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1. Bulgarian (bg)"* ]]
+  [[ "$output" == *"8. German (de)"* ]]
+  [[ "$output" == *"21. Welsh (cy)"* ]]
+  [[ "$output" == *"Choose a number from the list."* ]]
+  [[ "$output" == *"-AppleLanguages"* ]]
+  [[ "$output" == *"(de)"* ]]
+}
+@test "switch accepts Android platform and selected language" {
+  run bash -c 'printf "7\n" | "$1" al switch android --app com.example.app --dry-run' _ "$(dt_bin)"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"7. French (fr)"* ]]
+  [[ "$output" == *"--locales fr"* ]]
 }

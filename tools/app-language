@@ -6,6 +6,7 @@
 # SYNOPSIS: dt al [ios|android] <language|reset> [--app ID] [--device ID] [--yes] [--dry-run]
 #   dt al config                         Interactive project setup
 #   dt al config <ios|android> --app ID --device ID [--yes]
+#   dt al switch [ios|android]          Choose language by number
 #   dt al list
 #   dt al devices [ios|android]
 #   dt al install [--yes] [--dry-run]
@@ -20,6 +21,7 @@
 #   2026-11-29 — Add interactive config wizard; retain configure alias.
 #   2026-11-29 — Prioritize physical devices and list installed apps.
 #   2026-11-29 — Add direct al shell integration, install/uninstall/status.
+#   2026-11-29 — Add interactive numbered language switch.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then
