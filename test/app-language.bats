@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
 # Change History: 2026-11-29 — Add mocked language switching tests.
+# 2026-11-29 — Cover interactive config and saved default reuse.
 load "support/test_helpers.bash"
 setup() {
   export HOME="$(make_temp_home)"
@@ -41,7 +42,7 @@ teardown() { rm -rf "$HOME"; }
   [[ "$output" == *"--terminate-existing com.example.app -- -AppleLanguages"* ]]
 }
 @test "saved project defaults select simulator" {
-  run "$(dt_bin)" al configure ios --app com.example.app --device SIM-123 --yes
+  run "$(dt_bin)" al config ios --app com.example.app --device SIM-123 --yes
   [ "$status" -eq 0 ]
   run "$(dt_bin)" al fr --dry-run
   [ "$status" -eq 0 ]
@@ -68,4 +69,23 @@ teardown() { rm -rf "$HOME"; }
   run "$(dt_bin)" al android fr --app com.example.app
   [ "$status" -ne 0 ]
   [[ "$output" == *"Confirmation required"* ]]
+}
+
+@test "interactive config detects app and lets user choose physical device" {
+  mkdir -p Demo.xcodeproj
+  printf 'PRODUCT_BUNDLE_IDENTIFIER = com.example.app;\n' > Demo.xcodeproj/project.pbxproj
+  run bash -c 'printf "\n\n2\n" | "$1" al config --yes' _ "$(dt_bin)"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Selected: ios | com.example.app | PHONE-123"* ]]
+  run "$(dt_bin)" al de --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"--device PHONE-123"* ]]
+  run bash -c 'printf "\n\n\n" | "$1" al config --yes' _ "$(dt_bin)"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Selected: ios | com.example.app | PHONE-123"* ]]
+}
+@test "interactive config dry run does not save defaults" {
+  run bash -c 'printf "1\ncom.example.app\n1\n" | "$1" al config --dry-run' _ "$(dt_bin)"
+  [ "$status" -eq 0 ]
+  [ ! -d "$HOME/.dt/app-language" ]
 }

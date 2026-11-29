@@ -13,3 +13,5 @@
 ## 2026-11-29 — App language
 
 - Added `dt al` with project defaults, device selection, iOS launch overrides, Android per-app locale/reset, and mocked tests. Real-device validation is pending.
+
+- Added interactive `dt al config` with detected app IDs, numbered device selection and saved defaults; retained `configure` alias and added wizard tests.

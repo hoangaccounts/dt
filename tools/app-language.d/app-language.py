@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """App language testing CLI.
 Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
+2026-11-29 — Rename configure to config and add guided project setup.
 """
 import argparse
 import hashlib
@@ -74,7 +75,7 @@ def confirm(message, yes):
 
 def validate_app(app):
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", app or "") or "." not in app:
-        raise ToolError("Provide a valid app identifier with --app or configure.")
+        raise ToolError("Provide a valid app identifier with --app or dt al config.")
 
 
 def validate_device(device):
@@ -84,7 +85,7 @@ def validate_device(device):
 
 def save_config(path, config, args):
     if not args.platform or not args.app:
-        raise ToolError("configure requires ios or android and --app ID")
+        raise ToolError("config requires ios or android and --app ID")
     validate_app(args.app)
     validate_device(args.device)
     config[args.platform] = {"app": args.app, "device": args.device}
@@ -105,7 +106,7 @@ def save_config(path, config, args):
     print("Saved " + args.platform + " defaults.")
 
 
-def infer_app(root, platform):
+def app_candidates(root, platform):
     candidates = set()
     if platform == "ios":
         for d in (root, root / "ios"):
@@ -119,9 +120,14 @@ def infer_app(root, platform):
                 p = d / n
                 if p.is_file():
                     candidates.update(re.findall(r'applicationId\s*(?:=\s*)?["\']([A-Za-z0-9_.]+)["\']', p.read_text()))
+    return sorted(candidates)
+
+
+def infer_app(root, platform):
+    candidates = app_candidates(root, platform)
     if len(candidates) == 1:
-        return candidates.pop()
-    raise ToolError("App ID missing or ambiguous. Use --app ID or dt al configure.")
+        return candidates[0]
+    raise ToolError("App ID missing or ambiguous. Run dt al config or use --app ID.")
 
 
 def ios_devices():
@@ -170,7 +176,57 @@ def select_device(platform, requested):
         return devices[0]
     for d in devices:
         print(*d, file=sys.stderr)
-    raise ToolError("No unique available device; use --device ID or configure.")
+    raise ToolError("No unique available device; use --device ID or dt al config.")
+
+
+def pick(title, options, default=None):
+    """Choose a (value, label) pair with a numbered prompt."""
+    if not options:
+        raise ToolError("No options available for " + title)
+    print(title)
+    for index, (value, label) in enumerate(options, 1):
+        print("  {}. {}{}".format(index, label, " (default)" if value == default else ""))
+    while True:
+        response = input("Select number{}: ".format(" [Enter = default]" if default is not None else "")).strip()
+        if not response and default is not None:
+            return default
+        if response.isdigit() and 1 <= int(response) <= len(options):
+            return options[int(response) - 1][0]
+        print("Choose a number from the list.")
+
+
+def interactive_config(root, path, config, args):
+    print("App language configuration: " + str(root))
+    detected = platforms(root) or [p for p in PLATFORMS if p in config]
+    if not args.platform:
+        args.platform = pick("Platform:", [(p, p) for p in PLATFORMS],
+                             detected[0] if len(detected) == 1 else None)
+    saved = config.get(args.platform, {})
+    if not args.app:
+        candidates = app_candidates(root, args.platform)
+        previous = saved.get("app")
+        if previous and previous not in candidates:
+            candidates.insert(0, previous)
+        if candidates:
+            options = [(a, a) for a in candidates] + [("", "Enter another app ID")]
+            default = previous or (candidates[0] if len(candidates) == 1 else None)
+            args.app = pick("App identifier:", options, default)
+        if not args.app:
+            args.app = input("Enter bundle ID / application ID: ").strip()
+    validate_app(args.app)
+    if not args.device:
+        devices = devices_for(args.platform)
+        if not devices:
+            raise ToolError("No connected devices. Connect a device or boot a simulator, then run dt al config.")
+        options = [(identifier, "{} ({}, {})".format(name, kind, identifier))
+                   for kind, identifier, name in devices]
+        previous = saved.get("device")
+        default = previous if any(v == previous for v, _ in options) else None
+        if default is None and len(options) == 1:
+            default = options[0][0]
+        args.device = pick("Device:", options, default)
+    print("Selected: {} | {} | {}".format(args.platform, args.app, args.device))
+    save_config(path, config, args)
 
 
 def launch_ios(device, app, language, dry):
@@ -234,7 +290,9 @@ def main(argv):
         parser.print_help()
         return
     action, rest = words[0], words[1:]
-    if action in ("devices", "configure") and rest and rest[0] in PLATFORMS and not args.platform:
+    if action == "configure":  # Backward compatibility.
+        action = "config"
+    if action in ("devices", "config") and rest and rest[0] in PLATFORMS and not args.platform:
         args.platform, rest = rest[0], rest[1:]
     if rest:
         parser.error("unexpected arguments: " + " ".join(rest))
@@ -252,13 +310,16 @@ def main(argv):
                     raise
                 print(p + ": " + str(exc), file=sys.stderr)
         return
-    if action not in ("configure", "reset") and not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", action):
+    if action not in ("config", "reset") and not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", action):
         raise ToolError("Unknown language or command; use dt al list.")
     root = project_root()
     path = config_path(root)
     config = json.loads(path.read_text()) if path.is_file() else {}
-    if action == "configure":
-        save_config(path, config, args)
+    if action == "config":
+        if args.platform and args.app and args.device:
+            save_config(path, config, args)
+        else:
+            interactive_config(root, path, config, args)
         return
     detected = platforms(root) or [p for p in PLATFORMS if p in config]
     platform = args.platform or (detected[0] if len(detected) == 1 else None)

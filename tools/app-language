@@ -4,7 +4,8 @@
 # TAGS: ios, android, project
 # ALIASES: al
 # SYNOPSIS: dt al [ios|android] <language|reset> [--app ID] [--device ID] [--yes] [--dry-run]
-#   dt al configure <ios|android> --app ID [--device ID] [--yes]
+#   dt al config                         Interactive project setup
+#   dt al config <ios|android> --app ID --device ID [--yes]
 #   dt al list
 #   dt al devices [ios|android]
 # SAFETY: confirm
@@ -12,6 +13,7 @@
 #   Configure project-local defaults once. Ambiguous targets require explicit selection.
 # DEPS: python3; iOS: Xcode; Android: adb and API 33+.
 # MISC: Change History: 2026-11-29 — Add app language testing tool.
+#   2026-11-29 — Add interactive config wizard; retain configure alias.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then
