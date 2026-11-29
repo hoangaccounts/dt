@@ -1,0 +1,71 @@
+#!/usr/bin/env bats
+# Change History: 2026-11-29 — Add mocked language switching tests.
+load "support/test_helpers.bash"
+setup() {
+  export HOME="$(make_temp_home)"
+  mkdir -p "$HOME/bin" "$HOME/project/.git"
+  export PATH="$HOME/bin:$PATH"
+  cd "$HOME/project"
+  cat >"$HOME/bin/xcrun" <<'EOF'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "simctl list") echo '{"devices":{"iOS":[{"state":"Booted","udid":"SIM-123","name":"Simulator"}]}}' ;;
+  "xcdevice list") echo '[{"available":true,"simulator":false,"platform":"com.apple.platform.iphoneos","identifier":"PHONE-123","name":"Phone"}]' ;;
+  *) printf '%s\n' "$@" ;;
+esac
+EOF
+  cat >"$HOME/bin/adb" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  "devices -l") printf 'List of devices attached\nSERIAL-123 device model:Test\n' ;;
+  *"getprop ro.build.version.sdk") echo 34 ;;
+  *"resolve-activity"*) echo 'com.example.app/.MainActivity' ;;
+  *"set-app-locales"*) : ;;
+  *"get-app-locales"*) echo 'Locales for com.example.app for user 0 are [fr]' ;;
+  *) printf '%s\n' "$@" ;;
+esac
+EOF
+  chmod +x "$HOME/bin/xcrun" "$HOME/bin/adb"
+}
+teardown() { rm -rf "$HOME"; }
+
+@test "language list contains 21 codes" {
+  run "$(dt_bin)" al list
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | wc -l | tr -d ' ')" -eq 21 ]
+  [[ "$output" == *German* ]]
+}
+@test "physical iOS launches with selected language" {
+  run "$(dt_bin)" al ios de --app com.example.app --device PHONE-123 --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"--terminate-existing com.example.app -- -AppleLanguages"* ]]
+}
+@test "saved project defaults select simulator" {
+  run "$(dt_bin)" al configure ios --app com.example.app --device SIM-123 --yes
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al fr --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"simctl launch --terminate-running-process SIM-123"* ]]
+}
+@test "ambiguous devices fail safely" {
+  run "$(dt_bin)" al ios de --app com.example.app
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"No unique available device"* ]]
+}
+@test "Android locale is verified before restart" {
+  run "$(dt_bin)" al android fr --app com.example.app --yes
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"force-stop"* ]]
+  [[ "$output" == *"com.example.app/.MainActivity"* ]]
+}
+@test "Android reset omits locales option" {
+  run "$(dt_bin)" al android reset --app com.example.app --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"set-app-locales com.example.app"* ]]
+  [[ "$output" != *"--locales"* ]]
+}
+@test "Android persistent locale requires confirmation" {
+  run "$(dt_bin)" al android fr --app com.example.app
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Confirmation required"* ]]
+}

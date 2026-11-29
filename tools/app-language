@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# VERSION: 0.0.1
+# SUMMARY: Switch an installed iOS or Android app's language.
+# TAGS: ios, android, project
+# ALIASES: al
+# SYNOPSIS: dt al [ios|android] <language|reset> [--app ID] [--device ID] [--yes] [--dry-run]
+#   dt al configure <ios|android> --app ID [--device ID] [--yes]
+#   dt al list
+#   dt al devices [ios|android]
+# SAFETY: confirm
+# DESCRIPTION: iOS launch overrides are temporary; Android app locales persist.
+#   Configure project-local defaults once. Ambiguous targets require explicit selection.
+# DEPS: python3; iOS: Xcode; Android: adb and API 33+.
+# MISC: Change History: 2026-11-29 — Add app language testing tool.
+### END HELP
+set -euo pipefail
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Install Python 3 to use app-language." >&2
+  exit 2
+fi
+exec python3 "$(dirname "$0")/app-language.d/app-language.py" "$@"

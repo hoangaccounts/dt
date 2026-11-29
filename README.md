@@ -41,6 +41,7 @@ chmod +x dt bootstrap tools/*
 
 ## Included tools
 
+- **`app-language` (`al`)** — switch installed iOS or Android app languages.
 - **`ai-context`** — generate structured AI assistant context from your standards, workflows, and projects.
 - **`docs`** — install the standard project docs pack into a target directory.
 - **`git-aliases`** — print and optionally install a safe git alias set.
@@ -52,6 +53,26 @@ chmod +x dt bootstrap tools/*
 ---
 
 ## Tool details
+
+### app-language
+
+From your app repository, configure defaults once:
+
+```bash
+dt al devices
+dt al configure ios --app com.example.app --device YOUR_UDID --yes
+dt al de
+dt al en
+dt al list
+dt al android fr --app com.example.app --yes
+dt al android reset --yes
+```
+
+Platform detection uses project markers; explicit platform and device overrides are available. Defaults stay under `~/.dt/app-language/`, keyed by local project. The list contains 21 common language codes; other language tags are accepted if the app supports them. iOS uses temporary launch arguments. Android requires API 33+ and persists the per-app locale until reset. Android changes and configuration writes require confirmation or `--yes`. Use `--dry-run` to inspect commands without changing app settings (device discovery still runs). No global device locale is changed.
+
+Change History: 2026-11-29 — Added language testing tool.
+
+---
 
 ### ai-context
 
