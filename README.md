@@ -67,7 +67,7 @@ al de
 al list
 ```
 
-`dt al status` reports the shortcut; `dt al uninstall` removes only the dt-owned shell block and keeps app/device preferences. Existing `al` aliases/functions are not replaced. Bash and Zsh are supported. All commands also work with the `dt al` prefix.
+`dt al status` reports the shortcut and saved active platform, app ID and device ID (even when disconnected); `dt al status --project` displays the local profile; `dt al uninstall` removes only the dt-owned shell block and keeps app/device preferences. Existing `al` aliases/functions are not replaced. Bash and Zsh are supported. All commands also work with the `dt al` prefix.
 
 From any directory, configure the active app and device once:
 
@@ -91,6 +91,7 @@ Change History: 2026-11-29 — Added language testing tool.
 2026-11-29 — Added `al switch` for numbered language selection, ordered alphabetically by language name.
 2026-11-29 — Clarified `al help` and `al --help` with command syntax and examples.
 2026-11-29 — Global active target and automatic first-use setup; local profiles retained.
+2026-11-29 — Status displays saved active configuration without querying devices.
 
 ---
 
