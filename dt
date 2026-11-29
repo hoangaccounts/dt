@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # dt — tiny devtools launcher
+# Change History: 2026-11-29 — Compact command/alias columns for dt list; retain discovery diagnostics and tag filters.
 #
 # Contract (v0.0.1)
 # - Discovers tools by scanning ./tools for executables that contain a valid help header.
@@ -477,7 +478,8 @@ list_tools() {
     alias_values+=("${tool}")
   }
 
-  local f tool version summary tags_line aliases_line
+  local f tool tags_line aliases_line
+  local command_width=7
   local -a tags_raw aliases_raw
   local tag ok a
 
@@ -493,8 +495,6 @@ list_tools() {
       continue
     fi
 
-    version="$(read_header_value "${f}" "VERSION")"
-    summary="$(read_header_value "${f}" "SUMMARY")"
     tags_line="$(read_header_value "${f}" "TAGS")"
     aliases_line="$(read_header_value "${f}" "ALIASES")"
 
@@ -544,28 +544,32 @@ list_tools() {
       done
 
       if [[ "${#clean_aliases[@]}" -gt 0 ]]; then
-        alias_display="[${clean_aliases[0]}"
+        alias_display="${clean_aliases[0]}"
         local i
         for i in "${!clean_aliases[@]}"; do
           if [[ "${i}" -eq 0 ]]; then
             continue
           fi
-          alias_display="${alias_display},${clean_aliases[$i]}"
+          alias_display="${alias_display}, ${clean_aliases[$i]}"
         done
-        alias_display="${alias_display}]"
       fi
     fi
 
-    if [[ -n "${alias_display}" ]]; then
-      rows+=("${tool} ${alias_display} (v${version}) — ${summary}")
-    else
-      rows+=("${tool} (v${version}) — ${summary}")
+    if [[ "${#tool}" -gt "${command_width}" ]]; then
+      command_width="${#tool}"
     fi
+    rows+=("$(printf '%s\t%s' "${tool}" "${alias_display}")")
   done
 
   if [[ "${#rows[@]}" -gt 0 ]]; then
-    printf "%s
-" "${rows[@]}" | sort
+    printf '%-*s  %s\n' "${command_width}" COMMAND ALIAS
+    printf '%s\n' "${rows[@]}" | LC_ALL=C sort | while IFS=$'\t' read -r tool alias_display; do
+      if [[ -n "${alias_display}" ]]; then
+        printf '%-*s  %s\n' "${command_width}" "${tool}" "${alias_display}"
+      else
+        printf '%s\n' "${tool}"
+      fi
+    done
   else
     if [[ -n "${filter_tag}" ]]; then
       echo "No tools tagged '${filter_tag}'."
