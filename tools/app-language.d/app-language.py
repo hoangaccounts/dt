@@ -5,6 +5,7 @@ Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
 2026-11-29 — Select physical devices first and discover installed application IDs.
 2026-11-29 — Add reversible Bash/Zsh al shell shortcut.
 2026-11-29 — Add numbered interactive language selection via switch.
+2026-11-29 — Replace generic argparse help with explicit command usage.
 """
 import argparse
 import hashlib
@@ -398,12 +399,37 @@ def shell_integration(action, yes, dry):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(prog="dt al")
-    parser.add_argument("words", nargs="*")
-    parser.add_argument("--app")
-    parser.add_argument("--device")
-    parser.add_argument("--yes", action="store_true")
-    parser.add_argument("--dry-run", action="store_true")
+    parser = argparse.ArgumentParser(
+        prog="al",
+        usage="al <command|language> [options]",
+        description="Switch an installed app's language. All commands also work as dt al.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Commands:
+  al <language>          Relaunch in a language, e.g. al de or al en
+  al switch              Choose a language by number
+  al config              Choose platform, device and app interactively
+  al list                List language names and codes
+  al devices             List connected devices
+  al reset               Restore the app's default language behavior
+  al ios <language>      Explicitly target iOS
+  al android <language>  Explicitly target Android
+  al install             Install the direct shell shortcut
+  al uninstall           Remove the shell shortcut
+  al status              Show shell installation status
+  al help                Show this help
+
+Examples:
+  al de
+  al switch
+  al android fr --yes
+  al ios en --dry-run
+
+Run from your app repository. Use al config once to save defaults.""")
+    parser.add_argument("words", nargs="*", metavar="command|language", help=argparse.SUPPRESS)
+    parser.add_argument("--app", metavar="ID", help="Override the saved app identifier")
+    parser.add_argument("--device", metavar="ID", help="Override the saved device")
+    parser.add_argument("--yes", action="store_true", help="Skip confirmation for persistent changes")
+    parser.add_argument("--dry-run", action="store_true", help="Preview without changing app settings")
     args = parser.parse_args(argv)
     words = args.words
     if words and words[0] == "run":

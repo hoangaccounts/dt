@@ -89,6 +89,7 @@ Change History: 2026-11-29 — Added language testing tool.
 2026-11-29 — Physical devices first; select installed apps from a numbered list.
 2026-11-29 — Added reversible direct `al` shell shortcut.
 2026-11-29 — Added `al switch` for numbered language selection, ordered alphabetically by language name.
+2026-11-29 — Clarified `al help` and `al --help` with command syntax and examples.
 
 ---
 

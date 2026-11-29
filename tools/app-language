@@ -3,7 +3,12 @@
 # SUMMARY: Switch an installed iOS or Android app's language.
 # TAGS: ios, android, project
 # ALIASES: al
-# SYNOPSIS: dt al [ios|android] <language|reset> [--app ID] [--device ID] [--yes] [--dry-run]
+# SYNOPSIS: al <language>                 Relaunch, e.g. al de or al en
+#   al switch                            Choose language by number
+#   al config                            Interactive project setup
+#   al list                              List language names and codes
+#   All commands also work with the dt al prefix.
+#   dt al [ios|android] <language|reset> [--app ID] [--device ID] [--yes] [--dry-run]
 #   dt al config                         Interactive project setup
 #   dt al config <ios|android> --app ID --device ID [--yes]
 #   dt al switch [ios|android]          Choose language by number
@@ -22,6 +27,7 @@
 #   2026-11-29 — Prioritize physical devices and list installed apps.
 #   2026-11-29 — Add direct al shell integration, install/uninstall/status.
 #   2026-11-29 — Add interactive numbered language switch.
+#   2026-11-29 — Document direct language-code syntax in help.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then

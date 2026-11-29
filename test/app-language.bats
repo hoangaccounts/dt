@@ -4,6 +4,7 @@
 # 2026-11-29 — Cover physical-first ordering and installed app discovery.
 # 2026-11-29 — Test shell shortcut lifecycle and existing alias protection.
 # 2026-11-29 — Cover numbered language switching and invalid selection.
+# 2026-11-29 — Verify direct command help.
 load "support/test_helpers.bash"
 setup() {
   export HOME="$(make_temp_home)"
@@ -186,4 +187,20 @@ teardown() { rm -rf "$HOME"; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"7. French (fr)"* ]]
   [[ "$output" == *"--locales fr"* ]]
+}
+
+@test "app language help documents direct commands" {
+  run "$(dt_bin)" al --help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"al <language>"* ]]
+  [[ "$output" == *"al switch"* ]]
+  [[ "$output" == *"al config"* ]]
+  [[ "$output" == *"al de"* ]]
+  [[ "$output" != *"[words ...]"* ]]
+  run "$(dt_bin)" al help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"al <language>"* ]]
+  run "$(dt_bin)" help al
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"al <language>"* ]]
 }
