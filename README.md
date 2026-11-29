@@ -67,7 +67,7 @@ al de
 al list
 ```
 
-`dt al status` reports the shortcut and saved active platform, app ID, device name (ID fallback) and type (physical, simulator, or emulator), and last successfully selected language (even when disconnected if previously recorded); `dt al status --project` displays the local profile; `dt al uninstall` removes only the dt-owned shell block and keeps app/device preferences. Existing `al` aliases/functions are not replaced. Bash and Zsh are supported. All commands also work with the `dt al` prefix.
+`dt al status` reports the shortcut and saved active platform, app ID, device name (ID fallback) and type (physical, simulator, or emulator), and last successfully selected language (even when disconnected if previously recorded); `dt al status --project` displays the local profile; status uses cached metadata without device scans (`al status --refresh` refreshes the name/type). Configured language switches target the cached device directly and report launch errors rather than selecting a different device; `dt al uninstall` removes only the dt-owned shell block and keeps app/device preferences. Existing `al` aliases/functions are not replaced. Bash and Zsh are supported. All commands also work with the `dt al` prefix.
 
 From any directory, configure the active app and device once:
 
@@ -95,6 +95,7 @@ Change History: 2026-11-29 — Added language testing tool.
 2026-11-29 — Discover app-specific languages and label the metadata source.
 2026-11-29 — Status shows cached device names and last successful language per app/device; iOS override is temporary.
 2026-11-29 — Status also identifies physical devices, simulators, and emulators.
+2026-11-29 — Cached switches and status skip full device discovery; `al status --refresh` explicitly refreshes metadata.
 
 ---
 

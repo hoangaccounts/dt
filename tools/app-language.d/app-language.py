@@ -11,6 +11,7 @@ Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
 2026-11-29 — Discover app-specific languages and label fallback metadata.
 2026-11-29 — Display device names and last successful language per app/device.
 2026-11-29 — Include physical/simulator/emulator classification in status.
+2026-11-29 — Eliminate device discovery from cached switches and default status; explicit metadata refresh.
 """
 import argparse
 import hashlib
@@ -150,6 +151,24 @@ def remember_target(platform, app, device, language=None):
     write_config(path, state)
 
 
+def cached_device(platform, app, requested):
+    if not requested:
+        return None
+    state = read_config(target_state_path(platform, app, requested))
+    kind = state.get("device_kind")
+    name = state.get("device_name")
+    valid_kinds = ("physical", "simulator") if platform == "ios" else ("physical", "emulator")
+    if kind in valid_kinds and name:
+        return (kind, requested, name)
+    return None
+
+
+def resolve_target_device(platform, app, requested):
+    # A launch command addresses the exact saved device, and reports failure
+    # if it is unavailable. Never silently switch to another device.
+    return cached_device(platform, app, requested) or select_device(platform, requested)
+
+
 def save_config(path, config, args):
     if not args.platform or not args.app:
         raise ToolError("config requires ios or android and --app ID")
@@ -178,7 +197,9 @@ def save_config(path, config, args):
     # Capture a human-readable name while the selected device is available.
     if args.device:
         try:
-            device = next((d for d in devices_for(args.platform) if d[1] == args.device), None)
+            device = getattr(args, "selected_device", None)
+            if device is None:
+                device = next((d for d in devices_for(args.platform) if d[1] == args.device), None)
             if device:
                 remember_target(args.platform, args.app, device)
         except (ToolError, OSError, ValueError):
@@ -337,6 +358,7 @@ def interactive_config(root, path, config, args):
     device = next((d for d in devices if d[1] == args.device), None)
     if device is None:
         raise ToolError("Selected device is not available.")
+    args.selected_device = device
     if not args.app:
         candidates = app_candidates(root, args.platform)
         previous = saved.get("app")
@@ -482,7 +504,7 @@ def shell_integration(action, yes, dry):
         print("Saved app/device configurations have been preserved.")
 
 
-def print_config_status(project=False):
+def print_config_status(project=False, refresh=False, dry=False):
     root = project_root()
     path = config_path(root)
     local = read_config(path)
@@ -504,18 +526,22 @@ def print_config_status(project=False):
     state = read_config(target_state_path(platform, target["app"], target["device"]))
     name = state.get("device_name")
     kind = state.get("device_kind")
-    if not name or not kind:
-        # Resolve older saved configurations on demand without making status
-        # dependent on a connected phone or simulator.
+    if refresh:
         try:
             device = next((d for d in devices_for(platform) if d[1] == target["device"]), None)
             if device:
                 kind, _, name = device
-        except (ToolError, OSError, ValueError):
-            pass
+                if not dry:
+                    remember_target(platform, target["app"], device)
+            else:
+                print("Device not available; showing saved metadata.", file=sys.stderr)
+        except (ToolError, OSError, ValueError) as exc:
+            print("Device refresh unavailable: " + str(exc), file=sys.stderr)
     kind_label = {"physical": "Physical device", "simulator": "Simulator",
                   "emulator": "Emulator"}.get(kind, "Device type unknown")
     print("Device:        " + (name or target["device"]) + " (" + kind_label + ")")
+    if not name or not kind:
+        print("               (al status --refresh to look up device)")
     language = state.get("language")
     if language == "reset":
         label = "App default (reset)"
@@ -712,7 +738,8 @@ def main(argv):
   al android <language>  Explicitly target Android
   al install             Install the direct shell shortcut
   al uninstall           Remove the shell shortcut
-  al status              Show active app, device name and last language
+  al status              Show cached target and last language (no device scan)
+  al status --refresh    Refresh device name and type
   al help                Show this help
 
 Examples:
@@ -731,6 +758,7 @@ Use --project to prefer the current project's saved profile.""")
     parser.add_argument("--source", metavar="PATH", help="Matching app project or iOS .app bundle; saved by config")
     parser.add_argument("--yes", action="store_true", help="Skip confirmation for persistent changes")
     parser.add_argument("--dry-run", action="store_true", help="Preview without changing app settings")
+    parser.add_argument("--refresh", action="store_true", help="Refresh device metadata for status")
     args = parser.parse_args(argv)
     words = args.words
     if words and words[0] == "run":
@@ -748,12 +776,14 @@ Use --project to prefer the current project's saved profile.""")
         args.platform, rest = rest[0], rest[1:]
     if rest:
         parser.error("unexpected arguments: " + " ".join(rest))
+    if args.refresh and action != "status":
+        parser.error("--refresh is only supported with status")
     if action in ("install", "uninstall", "status"):
         if args.platform or args.app or args.device or (args.project and action != "status"):
             parser.error("shell integration does not accept platform, app or device")
         shell_integration(action, args.yes, args.dry_run)
         if action == "status":
-            print_config_status(args.project)
+            print_config_status(args.project, args.refresh, args.dry_run)
         return
     if action == "devices":
         for p in ([args.platform] if args.platform else PLATFORMS):
@@ -794,7 +824,7 @@ Use --project to prefer the current project's saved profile.""")
         if platform and app and requested:
             try:
                 validate_device(requested)
-                device = select_device(platform, requested)
+                device = resolve_target_device(platform, app, requested)
             except (ToolError, OSError):
                 pass
         if platform and app:
@@ -817,7 +847,7 @@ Use --project to prefer the current project's saved profile.""")
     app = app or infer_app(root, platform)
     validate_app(app)
     validate_device(requested)
-    device = select_device(platform, requested)
+    device = getattr(args, "selected_device", None) or resolve_target_device(platform, app, requested)
     if action == "switch":
         languages, origin = language_options(platform, device, app, root,
                                              config.get(platform, {}), args.source)

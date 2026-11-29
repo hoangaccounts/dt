@@ -11,6 +11,7 @@
 # 2026-11-29 — Cover detected languages and labeled fallback; correct test syntax.
 # 2026-11-29 — Cover cached device names and per-target last language.
 # 2026-11-29 — Verify physical/simulator labels and legacy cache migration.
+# 2026-11-29 — Verify cached launch/status avoid device discovery and refresh is explicit.
 load "support/test_helpers.bash"
 setup() {
   export HOME="$(make_temp_home)"
@@ -407,5 +408,48 @@ teardown() { rm -rf "$HOME"; }
   python3 -c 'import pathlib,json; p=next((pathlib.Path.home()/".dt/app-language/targets").glob("*.json")); d=json.loads(p.read_text()); d.pop("device_kind"); p.write_text(json.dumps(d))'
   run "$(dt_bin)" al status
   [ "$status" -eq 0 ]
+  [[ "$output" == *"Device type unknown"* ]]
+  run "$(dt_bin)" al status --refresh
+  [ "$status" -eq 0 ]
   [[ "$output" == *"Device:        Simulator (Simulator)"* ]]
+  rm "$HOME/bin/xcrun"
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Device:        Simulator (Simulator)"* ]]
+}
+
+@test "cached iOS launches and status never invoke discovery" {
+  run "$(dt_bin)" al config ios --app com.example.app --device PHONE-123 --yes
+  [ "$status" -eq 0 ]
+  cat >"$HOME/bin/xcrun" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$HOME/calls"
+case "$1 $2 $3 $4" in
+  "devicectl device process launch") exit 0 ;;
+  *) exit 1 ;;
+esac
+EOF
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/calls" ]
+  run "$(dt_bin)" al de
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "$HOME/calls")" -eq 1 ]
+  grep -Fq 'devicectl device process launch --device PHONE-123' "$HOME/calls"
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Last language: German (de)"* ]]
+  [ "$(wc -l < "$HOME/calls")" -eq 1 ]
+}
+@test "failed cached launch does not record new language" {
+  run "$(dt_bin)" al config ios --app com.example.app --device SIM-123 --yes
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al de
+  [ "$status" -eq 0 ]
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$HOME/bin/xcrun"
+  run "$(dt_bin)" al fr
+  [ "$status" -ne 0 ]
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Last language: German (de)"* ]]
 }
