@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# VERSION: 0.0.1
+# SUMMARY: Switch an installed app's language.
+# TAGS: ios, android, project
+# SYNOPSIS: alang <language>   e.g. alang de
+#   alang config | switch | list | reset | status | install | uninstall | devices
+#   Use --dry-run, --yes, --project, --app ID or --device ID as applicable.
+# SAFETY: confirm
+# DESCRIPTION: Shared app/device configuration; iOS overrides are temporary and independent.
+#   Android 13+ app language changes persist.
+#   Install enables both direct shell shortcuts; removes the previous dt-owned al block.
+# DEPS: python3; iOS: Xcode; Android language: adb and API 33+.
+# MISC: Change History: 2026-11-29 — Replace al with alang/aloc using shared implementation.
+### END HELP
+set -euo pipefail
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Install Python 3 to use alang." >&2
+  exit 2
+fi
+exec python3 "$(dirname "$0")/app-language.d/app-language.py" language "$@"

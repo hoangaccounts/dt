@@ -41,7 +41,7 @@ chmod +x dt bootstrap tools/*
 
 ## Included tools
 
-- **`app-language` (`al`)** — switch installed iOS or Android app languages.
+- **`alang` / `aloc`** — switch app languages or iOS regional locales independently.
 - **`ai-context`** — generate structured AI assistant context from your standards, workflows, and projects.
 - **`docs`** — install the standard project docs pack into a target directory.
 - **`git-aliases`** — print and optionally install a safe git alias set.
@@ -54,35 +54,24 @@ chmod +x dt bootstrap tools/*
 
 ## Tool details
 
-### app-language
+### alang / aloc
 
-Install the optional direct shell shortcut once, just like `jd`:
-
-```bash
-dt al install
-# Open a new terminal (or source your shell rc).
-al config
-al switch # select a numbered language
-al de
-al list
-```
-
-`dt al status` reports the shortcut and saved active platform, app ID and device ID (even when disconnected); `dt al status --project` displays the local profile; `dt al uninstall` removes only the dt-owned shell block and keeps app/device preferences. Existing `al` aliases/functions are not replaced. Bash and Zsh are supported. All commands also work with the `dt al` prefix.
-
-From any directory, configure the active app and device once:
+Install both optional Bash/Zsh shortcuts:
 
 ```bash
-dt al config # choose platform, app and device interactively
-dt al devices
-dt al switch
-dt al de
-dt al en
-dt al list
-dt al android fr --app com.example.app --yes
-dt al android reset --yes
+dt alang install --yes
+# Open a new terminal to remove the old al function from the session.
+alang config
+alang fr
+aloc en_GB
+alang status
 ```
 
-The config wizard lists physical devices first, then simulators/emulators. After device selection it lists app names and installed IDs (Android package IDs), prioritizing project matches and saved choices. Manual entry is a fallback. For automation, use `dt al config ios --app com.example.app --device YOUR_UDID --yes`. The last configured target is active globally, stored in `~/.dt/app-language/active.json`. Run `al switch` from any directory; if no complete target exists, it opens setup and then the language menu. Configuring inside a recognized app project also saves a project profile; `--project` explicitly uses that profile. A single unambiguous older configuration is reused automatically. Explicit platform and device overrides remain available. `al switch` and `al list` discover languages from installed iOS simulator bundles, matching iOS source catalogs or local Xcode builds, Android device localeConfig overrides when available, or matching Android manifest localeConfig/resource qualifiers. The source is labeled; local metadata can differ from the installed version. A matching source project is remembered during configuration; use `al config --source /path/to/project` (or a matching iOS `.app`) explicitly when needed. If unavailable, the 21 common codes are labeled unverified fallback. Direct language tags remain accepted. iOS uses temporary launch arguments. Android requires API 33+ and persists the per-app locale until reset. Android changes and configuration writes require confirmation or `--yes`. Use `--dry-run` to inspect commands without changing app settings (device discovery still runs). No global device locale is changed.
+Both commands share the active app/device configuration in `~/.dt/app-language/active.json`, project profiles (`--project`), and cached device metadata. Either can configure, display status, install or uninstall both shortcuts. Installation replaces only the old dt-owned shell block; there is no `al` command.
+
+`alang switch` and `alang list` use app-specific language discovery when available; fallback codes are labeled. Use `--source` to specify a matching project or iOS app bundle. Android language changes require API 33+ and confirmation or `--yes`; they persist until reset.
+
+`aloc` is an independent iOS regional override: use a direct language-region identifier (e.g. `fr_CA` or `en-GB`), `aloc list`, or `aloc switch` for common locales. Both commands relaunch the exact target with the other saved override intact. `alang reset` removes only AppleLanguages; `aloc reset` removes only AppleLocale. Status shows last successful overrides, not live device settings. `--dry-run` does not write settings; `status --refresh` refreshes device metadata. Android has no equivalent independent app-region override; `aloc` refuses it. No global settings or app data are changed. For first-launch currency tests, reset the app's data separately.
 
 Change History: 2026-11-29 — Added language testing tool.
 2026-11-29 — Added interactive `config` wizard; retained `configure` as a compatibility alias.
@@ -93,6 +82,10 @@ Change History: 2026-11-29 — Added language testing tool.
 2026-11-29 — Global active target and automatic first-use setup; local profiles retained.
 2026-11-29 — Status displays saved active configuration without querying devices.
 2026-11-29 — Discover app-specific languages and label the metadata source.
+2026-11-29 — Status shows cached device names and last successful language per app/device; iOS override is temporary.
+2026-11-29 — Status also identifies physical devices, simulators, and emulators.
+2026-11-29 — Cached switches and status skip full device discovery; `al status --refresh` explicitly refreshes metadata.
+2026-11-29 — Replace `al` with `alang` and `aloc`; share configuration and independent iOS launch overrides.
 
 ---
 
