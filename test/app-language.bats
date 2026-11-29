@@ -7,6 +7,7 @@
 # 2026-11-29 — Verify direct command help.
 # 2026-11-29 — Cover global target reuse, project profiles and first-use switch.
 # 2026-11-29 — Supply complete Android target in direct-switch test and cover Android first-use setup.
+# 2026-11-29 — Cover active status, unconfigured status and project status.
 load "support/test_helpers.bash"
 setup() {
   export HOME="$(make_temp_home)"
@@ -263,4 +264,42 @@ teardown() { rm -rf "$HOME"; }
   [[ "$output" == *"7. French (fr)"* ]]
   [[ "$output" == *"force-stop"* ]]
   [ -f "$HOME/.dt/app-language/active.json" ]
+}
+
+@test "status displays saved global config without device discovery" {
+  run "$(dt_bin)" al config ios --app com.example.app --device PHONE-123 --yes
+  [ "$status" -eq 0 ]
+  rm "$HOME/bin/xcrun"
+  mkdir "$HOME/elsewhere"
+  cd "$HOME/elsewhere"
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Configuration: global"* ]]
+  [[ "$output" == *"Platform:      iOS"* ]]
+  [[ "$output" == *"App ID:        com.example.app"* ]]
+  [[ "$output" == *"Device ID:     PHONE-123"* ]]
+}
+@test "status reports unconfigured target without creating settings" {
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Configuration: not configured"* ]]
+  [ ! -d "$HOME/.dt/app-language" ]
+}
+@test "status project displays local profile instead of global target" {
+  mkdir Demo.xcodeproj
+  run "$(dt_bin)" al config ios --app com.example.app --device PHONE-123 --yes
+  [ "$status" -eq 0 ]
+  mkdir "$HOME/elsewhere"
+  cd "$HOME/elsewhere"
+  run "$(dt_bin)" al config android --app com.example.other --device SERIAL-123 --yes
+  [ "$status" -eq 0 ]
+  cd "$HOME/project"
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Platform:      Android"* ]]
+  run "$(dt_bin)" al status --project
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Configuration: project"* ]]
+  [[ "$output" == *"Platform:      iOS"* ]]
+  [[ "$output" == *"PHONE-123"* ]]
 }
