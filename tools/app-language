@@ -16,7 +16,7 @@
 #   dt al devices [ios|android]
 #   dt al install [--yes] [--dry-run]
 #   dt al uninstall [--yes] [--dry-run]
-#   dt al status [--project]           Show shell and configured target
+#   dt al status [--project]           Show target, device name and last language
 # SAFETY: confirm
 # DESCRIPTION: iOS launch overrides are temporary; Android app locales persist.
 #   Configure an active app/device once, then use al from any directory.
@@ -32,6 +32,7 @@
 #   2026-11-29 — Global defaults and automatic first-use setup.
 #   2026-11-29 — Display saved active app/device in status.
 #   2026-11-29 — Discover app-specific languages.
+#   2026-11-29 — Show device name and last selected language.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then

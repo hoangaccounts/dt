@@ -33,3 +33,5 @@
 - Added app-specific locale discovery to switch/list, with matching local iOS builds/source, installed simulator metadata, Android localeConfig/source and labeled fallback.
 
 - Corrected malformed fallback-count assertion and removed accidentally duplicated Bats tests; preserved app-specific discovery coverage.
+
+- Show device name and last successfully selected language in `al status`. Track each app/device independently, preserve selections on dry-run/failure, and label iOS overrides as temporary.

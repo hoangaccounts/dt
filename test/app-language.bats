@@ -9,6 +9,7 @@
 # 2026-11-29 — Supply complete Android target in direct-switch test and cover Android first-use setup.
 # 2026-11-29 — Cover active status, unconfigured status and project status.
 # 2026-11-29 — Cover detected languages and labeled fallback; correct test syntax.
+# 2026-11-29 — Cover cached device names and per-target last language.
 load "support/test_helpers.bash"
 setup() {
   export HOME="$(make_temp_home)"
@@ -279,7 +280,8 @@ teardown() { rm -rf "$HOME"; }
   [[ "$output" == *"Configuration: global"* ]]
   [[ "$output" == *"Platform:      iOS"* ]]
   [[ "$output" == *"App ID:        com.example.app"* ]]
-  [[ "$output" == *"Device ID:     PHONE-123"* ]]
+  [[ "$output" == *"Device:        Phone"* ]]
+  [[ "$output" == *"Last language: Unknown"* ]]
 }
 @test "status reports unconfigured target without creating settings" {
   run "$(dt_bin)" al status
@@ -303,7 +305,7 @@ teardown() { rm -rf "$HOME"; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"Configuration: project"* ]]
   [[ "$output" == *"Platform:      iOS"* ]]
-  [[ "$output" == *"PHONE-123"* ]]
+  [[ "$output" == *"Device:        Phone"* ]]
 }
 
 @test "iOS catalog languages are remembered outside the project" {
@@ -353,4 +355,39 @@ teardown() { rm -rf "$HOME"; }
   [[ "$output" == *"Android localeConfig (source)"* ]]
   [[ "$output" == *"es-MX"* ]]
   [[ "$output" != *German* ]]
+}
+
+@test "status remembers successful language but not dry-run or other targets" {
+  run "$(dt_bin)" al config ios --app com.example.app --device PHONE-123 --yes
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al de
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al fr --dry-run
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Device:        Phone"* ]]
+  [[ "$output" == *"Last language: German (de)"* ]]
+  run "$(dt_bin)" al config ios --app com.example.other --device SIM-123 --yes
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Last language: Unknown"* ]]
+  run "$(dt_bin)" al config ios --app com.example.app --device PHONE-123 --yes
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al reset
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Last language: App default (reset)"* ]]
+}
+@test "Android status records verified locale selection" {
+  run "$(dt_bin)" al config android --app com.example.app --device SERIAL-123 --yes
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al fr --yes
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Device:        Test"* ]]
+  [[ "$output" == *"Last language: French (fr)"* ]]
 }

@@ -9,6 +9,7 @@ Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
 2026-11-29 — Global active target, project profiles and automatic first-use setup.
 2026-11-29 — Show saved active configuration in status without device discovery.
 2026-11-29 — Discover app-specific languages and label fallback metadata.
+2026-11-29 — Display device names and last successful language per app/device.
 """
 import argparse
 import hashlib
@@ -133,6 +134,20 @@ def write_config(path, config):
             os.unlink(temporary)
 
 
+def target_state_path(platform, app, device):
+    key = hashlib.sha256(json.dumps([platform, app, device]).encode()).hexdigest()
+    return global_config_path().parent / "targets" / (key + ".json")
+
+
+def remember_target(platform, app, device, language=None):
+    path = target_state_path(platform, app, device[1])
+    state = read_config(path)
+    state["device_name"] = device[2]
+    if language is not None:
+        state["language"] = language
+    write_config(path, state)
+
+
 def save_config(path, config, args):
     if not args.platform or not args.app:
         raise ToolError("config requires ios or android and --app ID")
@@ -158,6 +173,14 @@ def save_config(path, config, args):
         return
     confirm("Save active app and device for use from any directory?", args.yes)
     write_config(active_path, active)
+    # Capture a human-readable name while the selected device is available.
+    if args.device:
+        try:
+            device = next((d for d in devices_for(args.platform) if d[1] == args.device), None)
+            if device:
+                remember_target(args.platform, args.app, device)
+        except (ToolError, OSError, ValueError):
+            pass
     if save_project:
         project = read_config(path)
         project[args.platform] = target
@@ -476,7 +499,28 @@ def print_config_status(project=False):
                                "global" if platform in active else "project fallback"))
     print("Platform:      " + ("iOS" if platform == "ios" else "Android"))
     print("App ID:        " + target["app"])
-    print("Device ID:     " + target["device"])
+    state = read_config(target_state_path(platform, target["app"], target["device"]))
+    name = state.get("device_name")
+    if not name:
+        # Resolve older saved configurations on demand without making status
+        # dependent on a connected phone or simulator.
+        try:
+            device = next((d for d in devices_for(platform) if d[1] == target["device"]), None)
+            if device:
+                name = device[2]
+        except (ToolError, OSError, ValueError):
+            pass
+    print("Device:        " + (name or target["device"]))
+    language = state.get("language")
+    if language == "reset":
+        label = "App default (reset)"
+    elif language:
+        label = "{} ({})".format(language_name(language), language)
+    else:
+        label = "Unknown (no recorded switch)"
+    print("Last language: " + label)
+    if language and language != "reset" and platform == "ios":
+        print("               (temporary launch override)")
 
 
 def locale_tags(values):
@@ -630,6 +674,10 @@ def language_options(platform, device, app, root, saved, source=None):
     values, origin = discover_languages(platform, device, app, list(dict.fromkeys(roots)))
     if not values:
         return LANGUAGES, "unverified fallback (common codes, not app-specific)"
+    return {code: language_name(code) for code in values}, origin
+
+
+def language_name(code):
     names = {**LANGUAGES, "ar": "Arabic", "bn": "Bengali", "ca": "Catalan",
              "cs": "Czech", "da": "Danish", "fa": "Persian", "he": "Hebrew",
              "hi": "Hindi", "hu": "Hungarian", "id": "Indonesian", "ja": "Japanese",
@@ -638,10 +686,8 @@ def language_options(platform, device, app, root, saved, source=None):
              "sr": "Serbian", "th": "Thai", "tr": "Turkish", "uk": "Ukrainian",
              "ur": "Urdu", "vi": "Vietnamese", "zh": "Chinese", "fil": "Filipino",
              "iw": "Hebrew", "in": "Indonesian"}
-    def name(code):
-        base, _, variant = code.partition("-")
-        return names.get(base.lower(), base) + (" [" + variant + "]" if variant else "")
-    return {code: name(code) for code in values}, origin
+    base, _, variant = code.partition("-")
+    return names.get(base.lower(), base) + (" [" + variant + "]" if variant else "")
 
 
 def main(argv):
@@ -661,7 +707,7 @@ def main(argv):
   al android <language>  Explicitly target Android
   al install             Install the direct shell shortcut
   al uninstall           Remove the shell shortcut
-  al status              Show shell installation and active app/device
+  al status              Show active app, device name and last language
   al help                Show this help
 
 Examples:
@@ -778,6 +824,11 @@ Use --project to prefer the current project's saved profile.""")
         launch_ios(device, app, action, args.dry_run)
     else:
         launch_android(device, app, action, args.yes, args.dry_run)
+    if not args.dry_run:
+        try:
+            remember_target(platform, app, device, action)
+        except (OSError, ValueError) as exc:
+            print("Warning: could not save last language: " + str(exc), file=sys.stderr)
 
 
 if __name__ == "__main__":
