@@ -29,3 +29,7 @@
 - Corrected Android switch regression test to provide a complete explicit target after introducing first-use setup; added separate Android first-use setup coverage.
 
 - Extended `al status` with the saved active platform, app ID and device ID, or a not-configured message; `--project` displays the local profile. Added status regression tests.
+
+- Added app-specific locale discovery to switch/list, with matching local iOS builds/source, installed simulator metadata, Android localeConfig/source and labeled fallback.
+
+- Corrected malformed fallback-count assertion and removed accidentally duplicated Bats tests; preserved app-specific discovery coverage.

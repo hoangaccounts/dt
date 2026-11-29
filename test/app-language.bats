@@ -8,6 +8,7 @@
 # 2026-11-29 — Cover global target reuse, project profiles and first-use switch.
 # 2026-11-29 — Supply complete Android target in direct-switch test and cover Android first-use setup.
 # 2026-11-29 — Cover active status, unconfigured status and project status.
+# 2026-11-29 — Cover detected languages and labeled fallback; correct test syntax.
 load "support/test_helpers.bash"
 setup() {
   export HOME="$(make_temp_home)"
@@ -53,7 +54,8 @@ teardown() { rm -rf "$HOME"; }
 @test "language list contains 21 codes" {
   run "$(dt_bin)" al list
   [ "$status" -eq 0 ]
-  [ "$(echo "$output" | wc -l | tr -d ' ')" -eq 21 ]
+  [ "$(printf '%s\n' "$output" | grep -c '^[a-z][a-z][[:space:]]')" -eq 21 ]
+  [[ "$output" == *"unverified fallback"* ]]
   [[ "$output" == *German* ]]
 }
 @test "physical iOS launches with selected language" {
@@ -302,4 +304,53 @@ teardown() { rm -rf "$HOME"; }
   [[ "$output" == *"Configuration: project"* ]]
   [[ "$output" == *"Platform:      iOS"* ]]
   [[ "$output" == *"PHONE-123"* ]]
+}
+
+@test "iOS catalog languages are remembered outside the project" {
+  mkdir Demo.xcodeproj
+  printf 'PRODUCT_BUNDLE_IDENTIFIER = com.example.app;\n' > Demo.xcodeproj/project.pbxproj
+  printf '%s\n' '{"sourceLanguage":"en","strings":{"hello":{"localizations":{"ja":{},"fr":{}}}}}' > Localizable.xcstrings
+  run "$(dt_bin)" al config ios --app com.example.app --device PHONE-123 --yes
+  [ "$status" -eq 0 ]
+  mkdir "$HOME/elsewhere"
+  cd "$HOME/elsewhere"
+  run bash -c 'printf "3\n" | "$1" al switch --dry-run' _ "$(dt_bin)"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"matching iOS source/build"* ]]
+  [[ "$output" == *"1. English (en)"* ]]
+  [[ "$output" == *"3. Japanese (ja)"* ]]
+  [[ "$output" != *"German (de)"* ]]
+  [[ "$output" == *"(ja)"* ]]
+  run "$(dt_bin)" al list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *Japanese* ]]
+  [[ "$output" != *German* ]]
+}
+
+@test "matching built iOS app discovered from any directory" {
+  bundle="$HOME/Library/Developer/Xcode/DerivedData/Demo/Build/Products/Debug-iphoneos/Demo.app"
+  mkdir -p "$bundle/fr.lproj" "$bundle/Base.lproj"
+  python3 -c 'import plistlib,sys; plistlib.dump({"CFBundleIdentifier":"com.example.app","CFBundleDevelopmentRegion":"en"},open(sys.argv[1],"wb"))' "$bundle/Info.plist"
+  run "$(dt_bin)" al config ios --app com.example.app --device PHONE-123 --yes
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"matching local Xcode build"* ]]
+  [[ "$output" == *French* ]]
+  [[ "$output" == *English* ]]
+  [[ "$output" != *German* ]]
+}
+
+@test "Android localeConfig source takes precedence over resource folders" {
+  mkdir -p app/src/main/res/xml app/src/main/res/values-de
+  printf 'applicationId = "com.example.app"\n' > app/build.gradle.kts
+  printf '%s\n' '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:localeConfig="@xml/locale_config"/></manifest>' > app/src/main/AndroidManifest.xml
+  printf '%s\n' '<locale-config xmlns:android="http://schemas.android.com/apk/res/android"><locale android:name="en"/><locale android:name="es-MX"/></locale-config>' > app/src/main/res/xml/locale_config.xml
+  run "$(dt_bin)" al config android --app com.example.app --device SERIAL-123 --yes
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" al list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Android localeConfig (source)"* ]]
+  [[ "$output" == *"es-MX"* ]]
+  [[ "$output" != *German* ]]
 }

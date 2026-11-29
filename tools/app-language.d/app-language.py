@@ -8,6 +8,7 @@ Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
 2026-11-29 — Replace generic argparse help with explicit command usage.
 2026-11-29 — Global active target, project profiles and automatic first-use setup.
 2026-11-29 — Show saved active configuration in status without device discovery.
+2026-11-29 — Discover app-specific languages and label fallback metadata.
 """
 import argparse
 import hashlib
@@ -19,6 +20,8 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import plistlib
+import xml.etree.ElementTree as ET
 
 LANGUAGES = dict(bg="Bulgarian", cy="Welsh", de="German", el="Greek",
                  en="English", es="Spanish", et="Estonian", fi="Finnish",
@@ -136,6 +139,13 @@ def save_config(path, config, args):
     validate_app(args.app)
     validate_device(args.device)
     target = {"app": args.app, "device": args.device}
+    root = project_root()
+    source = args.source or (str(root) if args.app in app_candidates(root, args.platform) else None)
+    old = config.get(args.platform, {})
+    if not source and old.get("app") == args.app:
+        source = old.get("source")
+    if source:
+        target["source"] = str(Path(source).expanduser().resolve())
     active_path = global_config_path()
     active = read_config(active_path) or legacy_target()
     active[args.platform] = target
@@ -469,6 +479,171 @@ def print_config_status(project=False):
     print("Device ID:     " + target["device"])
 
 
+def locale_tags(values):
+    return {s.replace("_", "-") for s in values if isinstance(s, str)
+            and s.lower() not in ("base", "und", "zxx")
+            and re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", s.replace("_", "-"))}
+
+
+def bundle_languages(bundle, app):
+    try:
+        with (bundle / "Info.plist").open("rb") as stream:
+            info = plistlib.load(stream)
+        if info.get("CFBundleIdentifier") != app:
+            return set()
+        return locale_tags(list(info.get("CFBundleLocalizations", []))
+                           + [d.stem for d in bundle.glob("*.lproj") if d.is_dir()]
+                           + [info.get("CFBundleDevelopmentRegion")])
+    except (OSError, ValueError, TypeError, plistlib.InvalidFileException):
+        return set()
+
+
+def ios_source_languages(root, app):
+    if root.suffix == ".app":
+        return bundle_languages(root, app)
+    # Do not mix catalogs belonging to unrelated app targets.
+    if app_candidates(root, "ios") != [app]:
+        return set()
+    values = []
+    skip = {".git", "Pods", "Carthage", "build", "DerivedData", "node_modules", "Tests", "UITests"}
+    for directory, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in skip and not d.startswith(".")
+                   and not d.endswith((".app", ".bundle", ".framework"))]
+        folder = Path(directory)
+        if folder.suffix == ".lproj" and any(n.endswith((".strings", ".stringsdict", ".storyboard", ".xib")) for n in names):
+            values.append(folder.stem)
+        for name in names:
+            if name.endswith(".xcstrings"):
+                try:
+                    data = json.loads((folder / name).read_text())
+                    values.append(data.get("sourceLanguage"))
+                    for entry in data.get("strings", {}).values():
+                        values.extend(entry.get("localizations", {}).keys())
+                except (OSError, ValueError, AttributeError):
+                    continue
+    return locale_tags(values)
+
+
+def android_source_languages(root, app):
+    ns = "{http://schemas.android.com/apk/res/android}"
+    for module in (root, root / "app", root / "android" / "app"):
+        gradle = [module / name for name in ("build.gradle", "build.gradle.kts")]
+        if not any(p.is_file() and app in re.findall(
+                r'applicationId\s*(?:=\s*)?["\']([A-Za-z0-9_.]+)["\']', p.read_text()) for p in gradle):
+            continue
+        res = module / "src" / "main" / "res"
+        try:
+            application = ET.parse(module / "src/main/AndroidManifest.xml").getroot().find("application")
+            ref = application.get(ns + "localeConfig", "") if application is not None else ""
+            if ref.startswith("@xml/"):
+                xml = res / "xml" / (ref.split("/", 1)[1] + ".xml")
+                values = locale_tags(e.get(ns + "name") for e in ET.parse(xml).getroot()
+                                     if e.tag == "locale")
+                if values:
+                    return values, "Android localeConfig (source)"
+        except (OSError, ET.ParseError):
+            pass
+        values = []
+        for folder in res.glob("values-*"):
+            if not folder.is_dir():
+                continue
+            qual = folder.name[len("values-"):]
+            match = re.match(r"^b\+([A-Za-z]{2,3}(?:\+[A-Za-z0-9]{2,8})*)(?:-|$)", qual)
+            if match:
+                values.append(match.group(1).replace("+", "-"))
+            else:
+                match = re.match(r"^([a-z]{2})(?:-r([A-Z]{2}|[0-9]{3}))?(?:-|$)", qual)
+                if match:
+                    values.append(match.group(1) + ("-" + match.group(2) if match.group(2) else ""))
+        props = res / "resources.properties"
+        if props.is_file():
+            match = re.search(r"(?m)^\s*unqualifiedResLocale\s*=\s*(\S+)", props.read_text())
+            if match:
+                values.append(match.group(1))
+        if locale_tags(values):
+            return locale_tags(values), "Android resource qualifiers (source; default may be unknown)"
+    return set(), ""
+
+
+def discover_languages(platform, device, app, roots):
+    if platform == "ios":
+        if device and device[0] == "simulator":
+            try:
+                bundle = Path(command(["xcrun", "simctl", "get_app_container",
+                                       device[1], app, "app"], True).strip())
+                values = bundle_languages(bundle, app)
+                if values:
+                    return values, "installed iOS simulator bundle"
+            except (ToolError, OSError, ValueError):
+                pass
+        for root in roots:
+            try:
+                values = ios_source_languages(root, app)
+                if values:
+                    return values, "matching iOS source/build (not installed verification): " + str(root)
+            except (OSError, ValueError):
+                continue
+        builds = Path.home() / "Library/Developer/Xcode/DerivedData"
+        pattern = "*/Build/Products/*-iphonesimulator/*.app" if device and device[0] == "simulator" else "*/Build/Products/*-iphoneos/*.app"
+        matches = []
+        for bundle in builds.glob(pattern):
+            values = bundle_languages(bundle, app)
+            if values:
+                try:
+                    matches.append((bundle.stat().st_mtime, str(bundle), values))
+                except OSError:
+                    pass
+        if matches:
+            _, path, values = max(matches, key=lambda item: (item[0], item[1]))
+            return values, "matching local Xcode build (not installed verification): " + path
+    else:
+        if device:
+            try:
+                output = command(["adb", "-s", device[1], "shell", "cmd", "locale",
+                                  "get-app-localeconfig", app], True)
+                match = re.search(r"(?m)^Locales within the LocaleConfig for " + re.escape(app)
+                                  + r" for user \d+ are \[([^\]]*)\]", output)
+                if match:
+                    values = locale_tags(s.strip() for s in match.group(1).split(","))
+                    if values:
+                        return values, "Android device localeConfig override"
+            except (ToolError, OSError, ValueError):
+                pass
+        for root in roots:
+            try:
+                values, source = android_source_languages(root, app)
+                if values:
+                    return values, source + ": " + str(root)
+            except (OSError, ValueError):
+                continue
+    return set(), ""
+
+
+def language_options(platform, device, app, root, saved, source=None):
+    roots = []
+    if source:
+        roots.append(Path(source).expanduser().resolve())
+    if saved.get("app") == app and saved.get("source"):
+        roots.append(Path(saved["source"]))
+    if app in app_candidates(root, platform):
+        roots.append(root)
+    values, origin = discover_languages(platform, device, app, list(dict.fromkeys(roots)))
+    if not values:
+        return LANGUAGES, "unverified fallback (common codes, not app-specific)"
+    names = {**LANGUAGES, "ar": "Arabic", "bn": "Bengali", "ca": "Catalan",
+             "cs": "Czech", "da": "Danish", "fa": "Persian", "he": "Hebrew",
+             "hi": "Hindi", "hu": "Hungarian", "id": "Indonesian", "ja": "Japanese",
+             "ko": "Korean", "ms": "Malay", "nb": "Norwegian Bokmål", "nn": "Norwegian Nynorsk",
+             "no": "Norwegian", "pl": "Polish", "ro": "Romanian", "ru": "Russian",
+             "sr": "Serbian", "th": "Thai", "tr": "Turkish", "uk": "Ukrainian",
+             "ur": "Urdu", "vi": "Vietnamese", "zh": "Chinese", "fil": "Filipino",
+             "iw": "Hebrew", "in": "Indonesian"}
+    def name(code):
+        base, _, variant = code.partition("-")
+        return names.get(base.lower(), base) + (" [" + variant + "]" if variant else "")
+    return {code: name(code) for code in values}, origin
+
+
 def main(argv):
     parser = argparse.ArgumentParser(
         prog="al",
@@ -479,7 +654,7 @@ def main(argv):
   al <language>          Relaunch in a language, e.g. al de or al en
   al switch              Choose a language by number
   al config              Choose platform, device and app interactively
-  al list                List language names and codes
+  al list                List app languages (or labeled fallback)
   al devices             List connected devices
   al reset               Restore the app's default language behavior
   al ios <language>      Explicitly target iOS
@@ -502,6 +677,7 @@ Use --project to prefer the current project's saved profile.""")
     parser.add_argument("--app", metavar="ID", help="Override the saved app identifier")
     parser.add_argument("--device", metavar="ID", help="Override the saved device")
     parser.add_argument("--project", action="store_true", help="Use the current project's saved profile")
+    parser.add_argument("--source", metavar="PATH", help="Matching app project or iOS .app bundle; saved by config")
     parser.add_argument("--yes", action="store_true", help="Skip confirmation for persistent changes")
     parser.add_argument("--dry-run", action="store_true", help="Preview without changing app settings")
     args = parser.parse_args(argv)
@@ -517,7 +693,7 @@ Use --project to prefer the current project's saved profile.""")
     action, rest = words[0], words[1:]
     if action == "configure":  # Backward compatibility.
         action = "config"
-    if action in ("devices", "config", "switch") and rest and rest[0] in PLATFORMS and not args.platform:
+    if action in ("devices", "config", "switch", "list") and rest and rest[0] in PLATFORMS and not args.platform:
         args.platform, rest = rest[0], rest[1:]
     if rest:
         parser.error("unexpected arguments: " + " ".join(rest))
@@ -527,10 +703,6 @@ Use --project to prefer the current project's saved profile.""")
         shell_integration(action, args.yes, args.dry_run)
         if action == "status":
             print_config_status(args.project)
-        return
-    if action == "list":
-        for code, name in sorted(LANGUAGES.items()):
-            print(code, name, sep="\t")
         return
     if action == "devices":
         for p in ([args.platform] if args.platform else PLATFORMS):
@@ -542,7 +714,7 @@ Use --project to prefer the current project's saved profile.""")
                     raise
                 print(p + ": " + str(exc), file=sys.stderr)
         return
-    if action not in ("config", "reset", "switch") and not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", action):
+    if action not in ("config", "reset", "switch", "list") and not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", action):
         raise ToolError("Unknown language or command; use dt al list.")
     root = project_root()
     path = config_path(root)
@@ -566,6 +738,23 @@ Use --project to prefer the current project's saved profile.""")
     saved = config.get(platform, {})
     app = args.app or saved.get("app")
     requested = args.device or saved.get("device")
+    if action == "list":
+        device = None
+        if platform and app and requested:
+            try:
+                validate_device(requested)
+                device = select_device(platform, requested)
+            except (ToolError, OSError):
+                pass
+        if platform and app:
+            validate_app(app)
+            languages, origin = language_options(platform, device, app, root, saved, args.source)
+        else:
+            languages, origin = LANGUAGES, "unverified fallback (no configured app)"
+        print("Languages: " + origin, file=sys.stderr)
+        for code, name in sorted(languages.items()):
+            print(code, name, sep="\t")
+        return
     # A first-use switch must select and save a target before offering languages.
     if action == "switch" and not (platform and app and requested):
         print("No complete app/device configuration. Starting setup.")
@@ -579,8 +768,11 @@ Use --project to prefer the current project's saved profile.""")
     validate_device(requested)
     device = select_device(platform, requested)
     if action == "switch":
+        languages, origin = language_options(platform, device, app, root,
+                                             config.get(platform, {}), args.source)
+        print("Languages: " + origin)
         options = [(code, "{} ({})".format(name, code))
-                   for code, name in sorted(LANGUAGES.items(), key=lambda item: item[1].casefold())]
+                   for code, name in sorted(languages.items(), key=lambda item: (item[1].casefold(), item[0]))]
         action = pick("Language:", options)
     if platform == "ios":
         launch_ios(device, app, action, args.dry_run)
