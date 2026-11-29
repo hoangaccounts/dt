@@ -41,6 +41,7 @@ chmod +x dt bootstrap tools/*
 
 ## Included tools
 
+- **`app-language` (`al`)** — switch installed iOS or Android app languages.
 - **`ai-context`** — generate structured AI assistant context from your standards, workflows, and projects.
 - **`docs`** — install the standard project docs pack into a target directory.
 - **`git-aliases`** — print and optionally install a safe git alias set.
@@ -52,6 +53,46 @@ chmod +x dt bootstrap tools/*
 ---
 
 ## Tool details
+
+### app-language
+
+Install the optional direct shell shortcut once, just like `jd`:
+
+```bash
+dt al install
+# Open a new terminal (or source your shell rc).
+al config
+al switch # select a numbered language
+al de
+al list
+```
+
+`dt al status` reports the shortcut; `dt al uninstall` removes only the dt-owned shell block and keeps app/device preferences. Existing `al` aliases/functions are not replaced. Bash and Zsh are supported. All commands also work with the `dt al` prefix.
+
+From any directory, configure the active app and device once:
+
+```bash
+dt al config # choose platform, app and device interactively
+dt al devices
+dt al switch
+dt al de
+dt al en
+dt al list
+dt al android fr --app com.example.app --yes
+dt al android reset --yes
+```
+
+The config wizard lists physical devices first, then simulators/emulators. After device selection it lists app names and installed IDs (Android package IDs), prioritizing project matches and saved choices. Manual entry is a fallback. For automation, use `dt al config ios --app com.example.app --device YOUR_UDID --yes`. The last configured target is active globally, stored in `~/.dt/app-language/active.json`. Run `al switch` from any directory; if no complete target exists, it opens setup and then the language menu. Configuring inside a recognized app project also saves a project profile; `--project` explicitly uses that profile. A single unambiguous older configuration is reused automatically. Explicit platform and device overrides remain available. The list contains 21 common language codes; other language tags are accepted if the app supports them. iOS uses temporary launch arguments. Android requires API 33+ and persists the per-app locale until reset. Android changes and configuration writes require confirmation or `--yes`. Use `--dry-run` to inspect commands without changing app settings (device discovery still runs). No global device locale is changed.
+
+Change History: 2026-11-29 — Added language testing tool.
+2026-11-29 — Added interactive `config` wizard; retained `configure` as a compatibility alias.
+2026-11-29 — Physical devices first; select installed apps from a numbered list.
+2026-11-29 — Added reversible direct `al` shell shortcut.
+2026-11-29 — Added `al switch` for numbered language selection, ordered alphabetically by language name.
+2026-11-29 — Clarified `al help` and `al --help` with command syntax and examples.
+2026-11-29 — Global active target and automatic first-use setup; local profiles retained.
+
+---
 
 ### ai-context
 

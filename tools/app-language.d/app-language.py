@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+"""App language testing CLI.
+Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
+2026-11-29 — Rename configure to config and add guided project setup.
+2026-11-29 — Select physical devices first and discover installed application IDs.
+2026-11-29 — Add reversible Bash/Zsh al shell shortcut.
+2026-11-29 — Add numbered interactive language selection via switch.
+2026-11-29 — Replace generic argparse help with explicit command usage.
+2026-11-29 — Global active target, project profiles and automatic first-use setup.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+
+LANGUAGES = dict(bg="Bulgarian", cy="Welsh", de="German", el="Greek",
+                 en="English", es="Spanish", et="Estonian", fi="Finnish",
+                 fr="French", ga="Irish", hr="Croatian", it="Italian",
+                 lb="Luxembourgish", lt="Lithuanian", lv="Latvian",
+                 mt="Maltese", nl="Dutch", pt="Portuguese", sk="Slovak",
+                 sl="Slovenian", sv="Swedish")
+PLATFORMS = ("ios", "android")
+
+
+class ToolError(Exception):
+    pass
+
+
+def command(args, capture=False, dry=False, stdin=None):
+    if dry:
+        print(" ".join(shlex.quote(a) for a in args))
+        return ""
+    result = subprocess.run(args, text=True, input=stdin, stdout=subprocess.PIPE if capture else None,
+                            stderr=subprocess.PIPE if capture else None)
+    if result.returncode:
+        raise ToolError((result.stderr or result.stdout or "Command failed: " + args[0]).strip())
+    return result.stdout or ""
+
+
+def platforms(root):
+    ios = any(root.glob("*.xcodeproj")) or any(root.glob("*.xcworkspace"))
+    ios = ios or any((root / "ios").glob("*.xcodeproj"))
+    android = any((d / n).is_file() for d in (root, root / "android")
+                  for n in ("settings.gradle", "settings.gradle.kts",
+                            "build.gradle", "build.gradle.kts"))
+    return [p for p, found in zip(PLATFORMS, (ios, android)) if found]
+
+
+def project_root():
+    here = Path.cwd().resolve()
+    for d in (here, *here.parents):
+        if (d / ".git").exists():
+            return d
+    for d in (here, *here.parents):
+        if platforms(d):
+            return d
+    return here
+
+
+def config_path(root):
+    key = hashlib.sha256(str(root).encode()).hexdigest()
+    return Path.home() / ".dt" / "app-language" / (key + ".json")
+
+
+def global_config_path():
+    return Path.home() / ".dt" / "app-language" / "active.json"
+
+
+def read_config(path):
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
+def legacy_target():
+    # Existing project-only configurations can be reused if unambiguous.
+    targets = set()
+    for path in global_config_path().parent.glob("*.json"):
+        if path == global_config_path():
+            continue
+        try:
+            profile = read_config(path)
+        except (OSError, ValueError):
+            continue
+        for platform in PLATFORMS:
+            target = profile.get(platform, {})
+            if target.get("app") and target.get("device"):
+                targets.add((platform, target["app"], target["device"]))
+    if len(targets) == 1:
+        platform, app, device = next(iter(targets))
+        return {"active": platform, platform: {"app": app, "device": device}}
+    return {}
+
+
+def confirm(message, yes):
+    print(message)
+    if yes:
+        return
+    if not sys.stdin.isatty():
+        raise ToolError("Confirmation required; pass --yes.")
+    if input("Continue? [y/N] ").strip().lower() not in ("y", "yes"):
+        raise ToolError("Canceled.")
+
+
+def validate_app(app):
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", app or "") or "." not in app:
+        raise ToolError("Provide a valid app identifier with --app or dt al config.")
+
+
+def validate_device(device):
+    if device and not re.fullmatch(r"[A-Za-z0-9_.:\-\[\]]+", device):
+        raise ToolError("Invalid device identifier.")
+
+
+def write_config(path, config):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(dir=str(path.parent), prefix=".app-language-")
+    try:
+        with os.fdopen(fd, "w") as out:
+            json.dump(config, out, indent=2)
+            out.write("\n")
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def save_config(path, config, args):
+    if not args.platform or not args.app:
+        raise ToolError("config requires ios or android and --app ID")
+    validate_app(args.app)
+    validate_device(args.device)
+    target = {"app": args.app, "device": args.device}
+    active_path = global_config_path()
+    active = read_config(active_path) or legacy_target()
+    active[args.platform] = target
+    active["active"] = args.platform
+    save_project = bool(platforms(project_root()) or path.is_file() or args.project)
+    if args.dry_run:
+        print("Would save global defaults to " + str(active_path))
+        if save_project:
+            print("Would also save project defaults to " + str(path))
+        return
+    confirm("Save active app and device for use from any directory?", args.yes)
+    write_config(active_path, active)
+    if save_project:
+        project = read_config(path)
+        project[args.platform] = target
+        project["active"] = args.platform
+        write_config(path, project)
+    print("Saved " + args.platform + " defaults globally.")
+
+
+def app_candidates(root, platform):
+    candidates = set()
+    if platform == "ios":
+        for d in (root, root / "ios"):
+            for p in d.glob("*.xcodeproj/project.pbxproj"):
+                for value in re.findall(r'PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?([A-Za-z0-9_.-]+)"?\s*;', p.read_text()):
+                    if not re.search(r"tests?$|testhost$", value, re.I):
+                        candidates.add(value)
+    else:
+        for d in (root, root / "app", root / "android" / "app"):
+            for n in ("build.gradle", "build.gradle.kts"):
+                p = d / n
+                if p.is_file():
+                    candidates.update(re.findall(r'applicationId\s*(?:=\s*)?["\']([A-Za-z0-9_.]+)["\']', p.read_text()))
+    return sorted(candidates)
+
+
+def infer_app(root, platform):
+    candidates = app_candidates(root, platform)
+    if len(candidates) == 1:
+        return candidates[0]
+    raise ToolError("App ID missing or ambiguous. Run dt al config or use --app ID.")
+
+
+def ios_devices():
+    devices, errors = [], []
+    try:
+        data = json.loads(command(["xcrun", "simctl", "list", "devices", "booted", "-j"], True))
+        for group in data["devices"].values():
+            for d in group:
+                if d.get("state") == "Booted" and d.get("isAvailable", True):
+                    devices.append(("simulator", d["udid"], d["name"]))
+    except (ToolError, OSError, ValueError, KeyError) as exc:
+        errors.append(str(exc))
+    try:
+        data = json.loads(command(["xcrun", "xcdevice", "list", "--timeout", "5"], True))
+        for d in data:
+            if d.get("available") and not d.get("simulator") and d.get("platform") == "com.apple.platform.iphoneos":
+                devices.append(("physical", d["identifier"], d["name"]))
+    except (ToolError, OSError, ValueError, KeyError) as exc:
+        errors.append(str(exc))
+    if errors:
+        if not devices:
+            raise ToolError("; ".join(errors))
+        print("Warning: incomplete device discovery: " + "; ".join(errors), file=sys.stderr)
+    return devices
+
+
+def android_devices():
+    devices = []
+    for line in command(["adb", "devices", "-l"], True).splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == "device":
+            name = next((x[6:] for x in parts[2:] if x.startswith("model:")), parts[0])
+            kind = "emulator" if parts[0].startswith("emulator-") else "physical"
+            devices.append((kind, parts[0], name))
+    return devices
+
+
+def devices_for(platform):
+    devices = ios_devices() if platform == "ios" else android_devices()
+    return sorted(devices, key=lambda d: (d[0] != "physical", d[2].casefold(), d[1]))
+
+
+def installed_apps(platform, device):
+    kind, identifier, _ = device
+    apps = {}
+    if platform == "ios" and kind == "physical":
+        with tempfile.TemporaryDirectory(prefix="dt-al-") as directory:
+            path = Path(directory) / "apps.json"
+            command(["xcrun", "devicectl", "device", "info", "apps", "--device",
+                     identifier, "--json-output", str(path)], capture=True)
+            records = json.loads(path.read_text())["result"]["apps"]
+            for record in records:
+                bundle = record.get("bundleIdentifier")
+                if bundle:
+                    apps[bundle] = record.get("name") or bundle
+    elif platform == "ios":
+        listing = command(["xcrun", "simctl", "listapps", identifier], capture=True)
+        data = json.loads(command(["plutil", "-convert", "json", "-o", "-", "-"],
+                                  capture=True, stdin=listing))
+        for bundle, record in data.items():
+            if record.get("ApplicationType") == "System":
+                continue
+            apps[bundle] = record.get("CFBundleDisplayName") or record.get("CFBundleName") or bundle
+    else:
+        listing = command(["adb", "-s", identifier, "shell", "pm", "list", "packages", "-3"], capture=True)
+        for line in listing.splitlines():
+            if line.startswith("package:"):
+                bundle = line[len("package:"):].strip()
+                apps[bundle] = bundle
+    return {bundle: name for bundle, name in apps.items()
+            if not (platform == "ios" and bundle.startswith("com.apple."))}
+
+
+def select_device(platform, requested):
+    devices = devices_for(platform)
+    if requested:
+        devices = [d for d in devices if d[1] == requested]
+    if len(devices) == 1:
+        return devices[0]
+    for d in devices:
+        print(*d, file=sys.stderr)
+    raise ToolError("No unique available device; use --device ID or dt al config.")
+
+
+def pick(title, options, default=None):
+    """Choose a (value, label) pair with a numbered prompt."""
+    if not options:
+        raise ToolError("No options available for " + title)
+    print(title)
+    for index, (value, label) in enumerate(options, 1):
+        print("  {}. {}{}".format(index, label, " (default)" if value == default else ""))
+    while True:
+        response = input("Select number{}: ".format(" [Enter = default]" if default is not None else "")).strip()
+        if not response and default is not None:
+            return default
+        if response.isdigit() and 1 <= int(response) <= len(options):
+            return options[int(response) - 1][0]
+        print("Choose a number from the list.")
+
+
+def interactive_config(root, path, config, args):
+    print("App language configuration")
+    detected = platforms(root)
+    if not args.platform:
+        default = detected[0] if len(detected) == 1 else config.get("active")
+        if default not in PLATFORMS:
+            saved_platforms = [p for p in PLATFORMS if p in config]
+            default = saved_platforms[0] if len(saved_platforms) == 1 else None
+        args.platform = pick("Platform:", [(p, p) for p in PLATFORMS], default)
+    saved = config.get(args.platform, {})
+    devices = devices_for(args.platform)
+    if not devices:
+        raise ToolError("No connected devices. Connect a device or boot a simulator.")
+    if not args.device:
+        options = [(identifier, "{} ({})".format(name, kind))
+                   for kind, identifier, name in devices]
+        previous = saved.get("device")
+        default = previous if any(v == previous for v, _ in options) else None
+        if default is None and len(options) == 1:
+            default = options[0][0]
+        args.device = pick("Device:", options, default)
+    device = next((d for d in devices if d[1] == args.device), None)
+    if device is None:
+        raise ToolError("Selected device is not available.")
+    if not args.app:
+        candidates = app_candidates(root, args.platform)
+        previous = saved.get("app")
+        try:
+            installed = installed_apps(args.platform, device)
+        except (ToolError, OSError, ValueError, KeyError) as exc:
+            print("Warning: could not list installed apps: " + str(exc), file=sys.stderr)
+            installed = {}
+        # Project IDs and the previous selection precede other installed apps.
+        preferred = list(dict.fromkeys(([previous] if previous else []) + candidates))
+        ordered = preferred + sorted((a for a in installed if a not in preferred),
+                                     key=lambda a: (installed[a].casefold(), a))
+        options = []
+        for bundle in ordered:
+            name = installed.get(bundle, bundle)
+            label = "{} — {}".format(name, bundle) if name != bundle else bundle
+            options.append((bundle, label))
+        options.append(("", "Enter another app ID"))
+        default = previous or (candidates[0] if len(candidates) == 1 else None)
+        if default is None and len(ordered) == 1:
+            default = ordered[0]
+        args.app = pick("App:", options, default)
+        if not args.app:
+            args.app = input("Enter bundle ID / application ID: ").strip()
+    validate_app(args.app)
+    print("Selected: {} | {} | {}".format(args.platform, args.app, args.device))
+    save_config(path, config, args)
+
+
+def launch_ios(device, app, language, dry):
+    kind, identifier, _ = device
+    if kind == "simulator":
+        args = ["xcrun", "simctl", "launch", "--terminate-running-process", identifier, app]
+    else:
+        args = ["xcrun", "devicectl", "device", "process", "launch",
+                "--device", identifier, "--terminate-existing", app]
+    if language != "reset":
+        if kind == "physical":
+            args.append("--")
+        args.extend(["-AppleLanguages", "(" + language + ")"])
+    command(args, dry=dry)
+
+
+def launch_android(device, app, language, yes, dry):
+    adb = ["adb", "-s", device[1], "shell"]
+    sdk = command(adb + ["getprop", "ro.build.version.sdk"], True).strip()
+    if not sdk.isdigit() or int(sdk) < 33:
+        raise ToolError("Android 13+ (API 33) is required.")
+    output = command(adb + ["cmd", "package", "resolve-activity", "--brief",
+                            "-a", "android.intent.action.MAIN",
+                            "-c", "android.intent.category.LAUNCHER", "-p", app], True)
+    activity = next((s.strip() for s in reversed(output.splitlines())
+                     if re.fullmatch(re.escape(app) + r"/[A-Za-z0-9_.$]+", s.strip())), "")
+    if not activity:
+        raise ToolError("No installed launcher activity for " + app)
+    args = adb + ["cmd", "locale", "set-app-locales", app]
+    if language != "reset":
+        args += ["--locales", language]
+    if dry:
+        command(args, dry=True)
+    else:
+        confirm("Change persistent app locale for " + app + " to " + language, yes)
+        command(args)
+        actual = command(adb + ["cmd", "locale", "get-app-locales", app], True)
+        match = re.search(r"are \[([^\]]*)\]", actual)
+        expected = "" if language == "reset" else language
+        if not match or match.group(1).lower() != expected.lower():
+            raise ToolError("Locale change could not be verified: " + actual.strip())
+    command(adb + ["am", "force-stop", app], dry=dry)
+    command(adb + ["am", "start", "-n", activity], dry=dry)
+
+
+MARKER_START = "# dt:app-language start"
+MARKER_END = "# dt:app-language end"
+SHELL_BLOCK = (
+    MARKER_START + "\n"
+    'if ! command -v al >/dev/null 2>&1; then\n'
+    '  al() { command dt al "$@"; }\n'
+    'fi\n' + MARKER_END + "\n"
+)
+
+
+def shell_rc_files():
+    home = Path.home()
+    return [home / name for name in (".zshrc", ".bashrc", ".bash_profile")]
+
+
+def shell_integration(action, yes, dry):
+    files = shell_rc_files()
+    if action == "install":
+        targets = [p for p in files if p.is_file()]
+        # Match jump-dir's existing-rc convention, and ensure the active shell
+        # gets its own rc even if only another shell's rc currently exists.
+        active = files[0] if Path(os.environ.get("SHELL", "bash")).name == "zsh" else files[1]
+        if active not in targets:
+            targets.append(active)
+    else:
+        targets = [p for p in files if p.is_file()]
+    edits = []
+    installed = []
+    for path in targets:
+        # Keep original line endings and preserve existing file permissions/symlinks.
+        original = path.read_bytes().decode("utf-8") if path.is_file() else ""
+        pattern = re.compile(r"(?m)^" + re.escape(MARKER_START) + r"\r?\n.*?^" +
+                             re.escape(MARKER_END) + r"(?:\r?\n|$)", re.S | re.M)
+        matches = list(pattern.finditer(original))
+        starts = len(re.findall(r"(?m)^" + re.escape(MARKER_START) + r"\r?$", original))
+        ends = len(re.findall(r"(?m)^" + re.escape(MARKER_END) + r"\r?$", original))
+        if starts != len(matches) or ends != len(matches) or len(matches) > 1:
+            raise ToolError("Malformed dt app-language markers in " + str(path) +
+                            "; inspect manually before proceeding.")
+        if matches:
+            installed.append(path)
+        if action == "install" and not matches:
+            # Do not append if an obvious user-defined al alias/function exists.
+            if re.search(r"(?m)^\s*(?:alias\s+al=|(?:function\s+)?al\s*\(\s*\)|function\s+al\b)", original):
+                raise ToolError("Existing al shortcut in " + str(path) + "; not overwriting it.")
+            separator = "" if not original or original.endswith("\n") else "\n"
+            edits.append((path, original + separator + SHELL_BLOCK))
+        elif action == "uninstall" and matches:
+            edits.append((path, pattern.sub("", original)))
+    if action == "status":
+        print("Installed: " + ("yes" if installed else "no"))
+        for path in installed:
+            print(path)
+        return
+    if not edits:
+        print("Shell shortcut already " + ("installed." if action == "install" else "removed."))
+        return
+    message = ("Install" if action == "install" else "Remove") + " dt-owned al shortcut in:\n"
+    message += "\n".join("  " + str(path) for path, _ in edits)
+    if dry:
+        print(message)
+        return
+    confirm(message, yes)
+    for path, contents in edits:
+        path.write_bytes(contents.encode("utf-8"))
+    if action == "install":
+        print("Installed. Open a new terminal, then run: al config")
+        print("If al already exists in your shell, the existing command is preserved.")
+    else:
+        print("Removed. Open a new terminal to clear the shell function.")
+        print("Saved app/device configurations have been preserved.")
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(
+        prog="al",
+        usage="al <command|language> [options]",
+        description="Switch an installed app's language. All commands also work as dt al.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Commands:
+  al <language>          Relaunch in a language, e.g. al de or al en
+  al switch              Choose a language by number
+  al config              Choose platform, device and app interactively
+  al list                List language names and codes
+  al devices             List connected devices
+  al reset               Restore the app's default language behavior
+  al ios <language>      Explicitly target iOS
+  al android <language>  Explicitly target Android
+  al install             Install the direct shell shortcut
+  al uninstall           Remove the shell shortcut
+  al status              Show shell installation status
+  al help                Show this help
+
+Examples:
+  al de
+  al switch
+  al android fr --yes
+  al ios en --dry-run
+
+Use al config once, then switch from any directory.
+If no target is configured, al switch starts setup automatically.
+Use --project to prefer the current project's saved profile.""")
+    parser.add_argument("words", nargs="*", metavar="command|language", help=argparse.SUPPRESS)
+    parser.add_argument("--app", metavar="ID", help="Override the saved app identifier")
+    parser.add_argument("--device", metavar="ID", help="Override the saved device")
+    parser.add_argument("--project", action="store_true", help="Use the current project's saved profile")
+    parser.add_argument("--yes", action="store_true", help="Skip confirmation for persistent changes")
+    parser.add_argument("--dry-run", action="store_true", help="Preview without changing app settings")
+    args = parser.parse_args(argv)
+    words = args.words
+    if words and words[0] == "run":
+        words = words[1:]
+    args.platform = None
+    if words and words[0] in PLATFORMS:
+        args.platform, words = words[0], words[1:]
+    if not words or words == ["help"]:
+        parser.print_help()
+        return
+    action, rest = words[0], words[1:]
+    if action == "configure":  # Backward compatibility.
+        action = "config"
+    if action in ("devices", "config", "switch") and rest and rest[0] in PLATFORMS and not args.platform:
+        args.platform, rest = rest[0], rest[1:]
+    if rest:
+        parser.error("unexpected arguments: " + " ".join(rest))
+    if action in ("install", "uninstall", "status"):
+        if args.platform or args.app or args.device or args.project:
+            parser.error("shell integration does not accept platform, app or device")
+        shell_integration(action, args.yes, args.dry_run)
+        return
+    if action == "list":
+        for code, name in sorted(LANGUAGES.items()):
+            print(code, name, sep="\t")
+        return
+    if action == "devices":
+        for p in ([args.platform] if args.platform else PLATFORMS):
+            try:
+                for d in devices_for(p):
+                    print(p, *d, sep="\t")
+            except (ToolError, OSError) as exc:
+                if args.platform:
+                    raise
+                print(p + ": " + str(exc), file=sys.stderr)
+        return
+    if action not in ("config", "reset", "switch") and not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", action):
+        raise ToolError("Unknown language or command; use dt al list.")
+    root = project_root()
+    path = config_path(root)
+    local = read_config(path)
+    active = read_config(global_config_path()) or legacy_target()
+    # Explicit --project opts into local settings; otherwise the active global
+    # target takes priority, regardless of the current working directory.
+    config = local if args.project else {**local, **active}
+    if action == "config":
+        if args.platform and args.app and args.device:
+            save_config(path, config, args)
+        else:
+            interactive_config(root, path, config, args)
+        return
+    detected = platforms(root)
+    preferred = config.get("active")
+    if preferred not in PLATFORMS:
+        configured = [p for p in PLATFORMS if p in config]
+        preferred = configured[0] if len(configured) == 1 else None
+    platform = args.platform or preferred or (detected[0] if len(detected) == 1 else None)
+    saved = config.get(platform, {})
+    app = args.app or saved.get("app")
+    requested = args.device or saved.get("device")
+    # A first-use switch must select and save a target before offering languages.
+    if action == "switch" and not (platform and app and requested):
+        print("No complete app/device configuration. Starting setup.")
+        args.platform, args.app, args.device = platform, app, requested
+        interactive_config(root, path, config, args)
+        platform, app, requested = args.platform, args.app, args.device
+    if not platform:
+        raise ToolError("No active target. Run al config or al switch.")
+    app = app or infer_app(root, platform)
+    validate_app(app)
+    validate_device(requested)
+    device = select_device(platform, requested)
+    if action == "switch":
+        options = [(code, "{} ({})".format(name, code))
+                   for code, name in sorted(LANGUAGES.items(), key=lambda item: item[1].casefold())]
+        action = pick("Language:", options)
+    if platform == "ios":
+        launch_ios(device, app, action, args.dry_run)
+    else:
+        launch_android(device, app, action, args.yes, args.dry_run)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (ToolError, OSError, ValueError, EOFError) as exc:
+        print("app-language: " + str(exc), file=sys.stderr)
+        sys.exit(2)

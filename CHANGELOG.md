@@ -9,3 +9,21 @@
   - `zip-project` (share-friendly project zips)
   - `git-aliases`, `jump-dir`, `prompt`
 - Bats test suite under `test/`.
+
+## 2026-11-29 — App language
+
+- Added `dt al` with project defaults, device selection, iOS launch overrides, Android per-app locale/reset, and mocked tests. Real-device validation is pending.
+
+- Added interactive `dt al config` with detected app IDs, numbered device selection and saved defaults; retained `configure` alias and added wizard tests.
+
+- Changed the config wizard to choose a physical device first (simulators/emulators follow), then select an installed app by name and ID; project matches and saved defaults stay prioritized.
+
+- Added `dt al install`, `uninstall`, and `status` for direct `al` usage in Bash/Zsh; configuration survives uninstall. Added shell lifecycle tests.
+
+- Added `al switch` to select a language by number from an alphabetical menu of names and codes, retaining direct language-code commands.
+
+- Replaced generic argparse usage with explicit `al <language>`, `al switch`, `al config`, platform overrides and examples in help; added regression coverage.
+
+- Made the last configured app/device globally active; first-use `al switch` opens setup and continues to language selection. Retained explicit project profiles and compatibility with unambiguous legacy configurations.
+
+- Corrected Android switch regression test to provide a complete explicit target after introducing first-use setup; added separate Android first-use setup coverage.
