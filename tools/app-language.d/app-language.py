@@ -7,6 +7,7 @@ Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
 2026-11-29 — Add numbered interactive language selection via switch.
 2026-11-29 — Replace generic argparse help with explicit command usage.
 2026-11-29 — Global active target, project profiles and automatic first-use setup.
+2026-11-29 — Show saved active configuration in status without device discovery.
 """
 import argparse
 import hashlib
@@ -446,6 +447,28 @@ def shell_integration(action, yes, dry):
         print("Saved app/device configurations have been preserved.")
 
 
+def print_config_status(project=False):
+    root = project_root()
+    path = config_path(root)
+    local = read_config(path)
+    active = read_config(global_config_path()) or legacy_target()
+    config = local if project else {**local, **active}
+    platform = config.get("active")
+    if platform not in PLATFORMS:
+        configured = [p for p in PLATFORMS if p in config]
+        platform = configured[0] if len(configured) == 1 else None
+    target = config.get(platform, {})
+    if not (platform and target.get("app") and target.get("device")):
+        print("Configuration: not configured")
+        print("Run: al config" + (" --project" if project else ""))
+        return
+    print("Configuration: " + ("project" if project else
+                               "global" if platform in active else "project fallback"))
+    print("Platform:      " + ("iOS" if platform == "ios" else "Android"))
+    print("App ID:        " + target["app"])
+    print("Device ID:     " + target["device"])
+
+
 def main(argv):
     parser = argparse.ArgumentParser(
         prog="al",
@@ -463,7 +486,7 @@ def main(argv):
   al android <language>  Explicitly target Android
   al install             Install the direct shell shortcut
   al uninstall           Remove the shell shortcut
-  al status              Show shell installation status
+  al status              Show shell installation and active app/device
   al help                Show this help
 
 Examples:
@@ -499,9 +522,11 @@ Use --project to prefer the current project's saved profile.""")
     if rest:
         parser.error("unexpected arguments: " + " ".join(rest))
     if action in ("install", "uninstall", "status"):
-        if args.platform or args.app or args.device or args.project:
+        if args.platform or args.app or args.device or (args.project and action != "status"):
             parser.error("shell integration does not accept platform, app or device")
         shell_integration(action, args.yes, args.dry_run)
+        if action == "status":
+            print_config_status(args.project)
         return
     if action == "list":
         for code, name in sorted(LANGUAGES.items()):

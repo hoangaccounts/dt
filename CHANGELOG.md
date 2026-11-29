@@ -27,3 +27,5 @@
 - Made the last configured app/device globally active; first-use `al switch` opens setup and continues to language selection. Retained explicit project profiles and compatibility with unambiguous legacy configurations.
 
 - Corrected Android switch regression test to provide a complete explicit target after introducing first-use setup; added separate Android first-use setup coverage.
+
+- Extended `al status` with the saved active platform, app ID and device ID, or a not-configured message; `--project` displays the local profile. Added status regression tests.
