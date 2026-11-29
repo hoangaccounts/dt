@@ -10,6 +10,7 @@ Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
 2026-11-29 — Show saved active configuration in status without device discovery.
 2026-11-29 — Discover app-specific languages and label fallback metadata.
 2026-11-29 — Display device names and last successful language per app/device.
+2026-11-29 — Include physical/simulator/emulator classification in status.
 """
 import argparse
 import hashlib
@@ -143,6 +144,7 @@ def remember_target(platform, app, device, language=None):
     path = target_state_path(platform, app, device[1])
     state = read_config(path)
     state["device_name"] = device[2]
+    state["device_kind"] = device[0]
     if language is not None:
         state["language"] = language
     write_config(path, state)
@@ -501,16 +503,19 @@ def print_config_status(project=False):
     print("App ID:        " + target["app"])
     state = read_config(target_state_path(platform, target["app"], target["device"]))
     name = state.get("device_name")
-    if not name:
+    kind = state.get("device_kind")
+    if not name or not kind:
         # Resolve older saved configurations on demand without making status
         # dependent on a connected phone or simulator.
         try:
             device = next((d for d in devices_for(platform) if d[1] == target["device"]), None)
             if device:
-                name = device[2]
+                kind, _, name = device
         except (ToolError, OSError, ValueError):
             pass
-    print("Device:        " + (name or target["device"]))
+    kind_label = {"physical": "Physical device", "simulator": "Simulator",
+                  "emulator": "Emulator"}.get(kind, "Device type unknown")
+    print("Device:        " + (name or target["device"]) + " (" + kind_label + ")")
     language = state.get("language")
     if language == "reset":
         label = "App default (reset)"

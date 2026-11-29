@@ -10,6 +10,7 @@
 # 2026-11-29 — Cover active status, unconfigured status and project status.
 # 2026-11-29 — Cover detected languages and labeled fallback; correct test syntax.
 # 2026-11-29 — Cover cached device names and per-target last language.
+# 2026-11-29 — Verify physical/simulator labels and legacy cache migration.
 load "support/test_helpers.bash"
 setup() {
   export HOME="$(make_temp_home)"
@@ -280,7 +281,7 @@ teardown() { rm -rf "$HOME"; }
   [[ "$output" == *"Configuration: global"* ]]
   [[ "$output" == *"Platform:      iOS"* ]]
   [[ "$output" == *"App ID:        com.example.app"* ]]
-  [[ "$output" == *"Device:        Phone"* ]]
+  [[ "$output" == *"Device:        Phone (Physical device)"* ]]
   [[ "$output" == *"Last language: Unknown"* ]]
 }
 @test "status reports unconfigured target without creating settings" {
@@ -305,7 +306,7 @@ teardown() { rm -rf "$HOME"; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"Configuration: project"* ]]
   [[ "$output" == *"Platform:      iOS"* ]]
-  [[ "$output" == *"Device:        Phone"* ]]
+  [[ "$output" == *"Device:        Phone (Physical device)"* ]]
 }
 
 @test "iOS catalog languages are remembered outside the project" {
@@ -366,7 +367,7 @@ teardown() { rm -rf "$HOME"; }
   [ "$status" -eq 0 ]
   run "$(dt_bin)" al status
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Device:        Phone"* ]]
+  [[ "$output" == *"Device:        Phone (Physical device)"* ]]
   [[ "$output" == *"Last language: German (de)"* ]]
   run "$(dt_bin)" al config ios --app com.example.other --device SIM-123 --yes
   [ "$status" -eq 0 ]
@@ -388,6 +389,23 @@ teardown() { rm -rf "$HOME"; }
   [ "$status" -eq 0 ]
   run "$(dt_bin)" al status
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Device:        Test"* ]]
+  [[ "$output" == *"Device:        Test (Physical device)"* ]]
   [[ "$output" == *"Last language: French (fr)"* ]]
+}
+
+@test "status labels a simulator and preserves its type when disconnected" {
+  run "$(dt_bin)" al config ios --app com.example.app --device SIM-123 --yes
+  [ "$status" -eq 0 ]
+  rm "$HOME/bin/xcrun"
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Device:        Simulator (Simulator)"* ]]
+}
+@test "status resolves missing device kind from older target cache" {
+  run "$(dt_bin)" al config ios --app com.example.app --device SIM-123 --yes
+  [ "$status" -eq 0 ]
+  python3 -c 'import pathlib,json; p=next((pathlib.Path.home()/".dt/app-language/targets").glob("*.json")); d=json.loads(p.read_text()); d.pop("device_kind"); p.write_text(json.dumps(d))'
+  run "$(dt_bin)" al status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Device:        Simulator (Simulator)"* ]]
 }

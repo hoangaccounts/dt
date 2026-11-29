@@ -33,6 +33,7 @@
 #   2026-11-29 — Display saved active app/device in status.
 #   2026-11-29 — Discover app-specific languages.
 #   2026-11-29 — Show device name and last selected language.
+#   2026-11-29 — Include device type in status.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then

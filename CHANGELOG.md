@@ -35,3 +35,5 @@
 - Corrected malformed fallback-count assertion and removed accidentally duplicated Bats tests; preserved app-specific discovery coverage.
 
 - Show device name and last successfully selected language in `al status`. Track each app/device independently, preserve selections on dry-run/failure, and label iOS overrides as temporary.
+
+- Include device type next to the device name in `al status`, with cached metadata and an explicit unknown fallback for unavailable legacy devices.
