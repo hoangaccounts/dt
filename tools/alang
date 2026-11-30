@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# VERSION: 0.0.1
+# VERSION: 0.0.2
 # SUMMARY: Switch an installed app's language.
 # TAGS: ios, android, project
 # SYNOPSIS: alang <language>   e.g. alang de
 #   alang config | switch | list | reset | status | install | uninstall | devices
 #   Use --dry-run, --yes, --project, --app ID or --device ID as applicable.
-# SAFETY: confirm
+# SAFETY: confirm (config and shell integration only)
 # DESCRIPTION: Shared app/device configuration; iOS overrides are temporary and independent.
-#   Android 13+ app language changes persist.
+#   Android 13+ app language changes persist; explicit switches do not prompt.
+#   After install, source the printed rc path to activate direct commands now.
 #   Install enables both direct shell shortcuts; removes the previous dt-owned al block.
 # DEPS: python3; iOS: Xcode; Android language: adb and API 33+.
+# MISC: Change History: 2026-11-30 — Prompt-free Android switches; verify after launch.
 # MISC: Change History: 2026-11-29 — Replace al with alang/aloc using shared implementation.
 ### END HELP
 set -euo pipefail

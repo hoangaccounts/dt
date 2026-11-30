@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-11-30 — Cover prompt-free Android switches and post-launch readback.
 # Change History: 2026-11-29 — Add mocked language switching tests.
 # 2026-11-29 — Cover interactive config and saved default reuse.
 # 2026-11-29 — Cover physical-first ordering and installed app discovery.
@@ -42,7 +43,7 @@ case "$*" in
   *"pm list packages -3") echo 'package:com.example.app' ;;
   *"resolve-activity"*) echo 'com.example.app/.MainActivity' ;;
   *"set-app-locales"*) : ;;
-  *"get-app-locales"*) echo 'Locales for com.example.app for user 0 are [fr]' ;;
+  *"get-app-locales"*) echo "Locales for com.example.app for user 0 are [${MOCK_LOCALE:-fr}]" ;;
   *) printf '%s\n' "$@" ;;
 esac
 EOF
@@ -83,7 +84,7 @@ teardown() { rm -rf "$HOME"; }
   run "$(dt_bin)" alang android fr --app com.example.app --yes
   [ "$status" -eq 0 ]
   [[ "$output" == *"force-stop"* ]]
-  [[ "$output" == *"com.example.app/.MainActivity"* ]]
+  [[ "$output" == *"Android app locale: fr | com.example.app | user 0 | device SERIAL-123"* ]]
 }
 @test "Android reset omits locales option" {
   run "$(dt_bin)" alang android reset --app com.example.app --dry-run
@@ -91,10 +92,18 @@ teardown() { rm -rf "$HOME"; }
   [[ "$output" == *"set-app-locales com.example.app"* ]]
   [[ "$output" != *"--locales"* ]]
 }
-@test "Android persistent locale requires confirmation" {
+@test "Android persistent locale switches without confirmation" {
+  run "$(dt_bin)" alang android fr --app com.example.app
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Verified persisted locale after relaunch"* ]]
+  [[ "$output" != *"Confirmation required"* ]]
+}
+
+@test "Android incorrect locale is rejected" {
+  export MOCK_LOCALE=de
   run "$(dt_bin)" alang android fr --app com.example.app
   [ "$status" -ne 0 ]
-  [[ "$output" == *"Confirmation required"* ]]
+  [[ "$output" == *"Locale change could not be verified"* ]]
 }
 
 @test "interactive config detects app and lets user choose physical device" {
