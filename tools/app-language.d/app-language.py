@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """App language testing CLI.
+Change History: 2026-1130 — Remove per-language confirmation; verify locale after completed Android launch.
 Change History: 2026-11-29 — Add iOS launch and Android app-locale adapters.
 2026-11-29 — Rename configure to config and add guided project setup.
 2026-11-29 — Select physical devices first and discover installed application IDs.
@@ -426,7 +427,7 @@ def launch_ios(device, app, language, dry, locale=None):
     command(args + overrides, dry=dry)
 
 
-def launch_android(device, app, language, yes, dry):
+def launch_android(device, app, language, dry):
     adb = ["adb", "-s", device[1], "shell"]
     sdk = command(adb + ["getprop", "ro.build.version.sdk"], True).strip()
     if not sdk.isdigit() or int(sdk) < 33:
@@ -441,18 +442,34 @@ def launch_android(device, app, language, yes, dry):
     args = adb + ["cmd", "locale", "set-app-locales", app]
     if language != "reset":
         args += ["--locales", language]
+    expected = "" if language == "reset" else language
+
+    def verify():
+        actual = command(adb + ["cmd", "locale", "get-app-locales", app], True)
+        match = re.search(r"Locales for " + re.escape(app) + r" for user (\d+) are \[([^\]]*)\]", actual)
+        if not match or match.group(2).lower() != expected.lower():
+            raise ToolError("Locale change could not be verified: " + actual.strip())
+        return match.group(1), match.group(2)
+
     if dry:
         command(args, dry=True)
-    else:
-        confirm("Change persistent app locale for " + app + " to " + language, yes)
-        command(args)
-        actual = command(adb + ["cmd", "locale", "get-app-locales", app], True)
-        match = re.search(r"are \[([^\]]*)\]", actual)
-        expected = "" if language == "reset" else language
-        if not match or match.group(1).lower() != expected.lower():
-            raise ToolError("Locale change could not be verified: " + actual.strip())
-    command(adb + ["am", "force-stop", app], dry=dry)
-    command(adb + ["am", "start", "-n", activity], dry=dry)
+        command(adb + ["am", "force-stop", app], dry=True)
+        command(adb + ["am", "start", "-W", "-n", activity], dry=True)
+        command(adb + ["cmd", "locale", "get-app-locales", app], dry=True)
+        return
+
+    command(args)
+    user, _ = verify()
+    command(adb + ["am", "force-stop", "--user", user, app])
+    output = command(adb + ["am", "start", "-W", "--user", user, "-n", activity], True)
+    if re.search(r"(?im)^\s*(?:Error:|Status:\s*(?!ok\b)\w+)", output):
+        raise ToolError("App launch failed: " + output.strip())
+    final_user, actual = verify()
+    if final_user != user:
+        raise ToolError("Android user changed during relaunch; retry the switch.")
+    print("Android app locale: " + (actual or "device default") + " | " + app
+          + " | user " + user + " | device " + device[1])
+    print("Verified persisted locale after relaunch. UI translation depends on the installed app resources.")
 
 
 MARKER_START = "# dt:app-language start"
@@ -520,6 +537,8 @@ def shell_integration(action, yes, dry):
         return
     if not edits:
         print("Shell shortcut already " + ("installed." if action == "install" else "removed."))
+        if action == "install":
+            print("Activate in this terminal: source " + shlex.quote(str(active)))
         return
     message = ("Install" if action == "install" else "Remove") + " dt-owned alang/aloc shortcuts in:\n"
     message += "\n".join("  " + str(path) for path, _ in edits)
@@ -530,7 +549,9 @@ def shell_integration(action, yes, dry):
     for path, contents in edits:
         path.write_bytes(contents.encode("utf-8"))
     if action == "install":
-        print("Installed. Open a new terminal, then run: alang config")
+        print("Installed. Run the following in your current terminal (or open a new one):")
+        print("  source " + shlex.quote(str(active)))
+        print("Then run: alang config; alang fr")
         print("Existing user-defined commands are preserved.")
     else:
         print("Removed. Open a new terminal to clear the shell function.")
@@ -784,10 +805,10 @@ def main(argv, mode="language"):
 Examples:
   alang de
   alang switch
-  alang android fr --yes
+  alang android fr
   alang ios en --dry-run
 
-Use alang config once, then switch from any directory.
+Use alang config once, then switch from any directory without confirmation.
 If no target is configured, alang switch starts setup automatically.
 Use --project to prefer the current project's saved profile.""")
     if is_locale:
@@ -812,7 +833,7 @@ Language and region overrides are preserved independently on relaunch."""
     parser.add_argument("--device", metavar="ID", help="Override the saved device")
     parser.add_argument("--project", action="store_true", help="Use the current project's saved profile")
     parser.add_argument("--source", metavar="PATH", help="Matching app project or iOS .app bundle; saved by config")
-    parser.add_argument("--yes", action="store_true", help="Skip confirmation for persistent changes")
+    parser.add_argument("--yes", action="store_true", help="Skip confirmation for config and shell integration changes")
     parser.add_argument("--dry-run", action="store_true", help="Preview without changing app settings")
     parser.add_argument("--refresh", action="store_true", help="Refresh device metadata for status")
     args = parser.parse_args(argv)
@@ -930,7 +951,7 @@ Language and region overrides are preserved independently on relaunch."""
         locale = action if is_locale else state.get("locale")
         launch_ios(device, app, language, args.dry_run, locale)
     else:
-        launch_android(device, app, action, args.yes, args.dry_run)
+        launch_android(device, app, action, args.dry_run)
     if not args.dry_run:
         try:
             remember_target(platform, app, device,
