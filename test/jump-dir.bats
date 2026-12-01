@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-01 — Test direct jd management and in-shell directory changes.
 
 load "support/test_helpers.bash"
 
@@ -83,4 +84,37 @@ load "support/test_helpers.bash"
   fi
 
   rm -rf "${home}" || true
+}
+
+
+@test "installed jd manages shortcuts directly and still changes current directory" {
+  local home
+  home="$(make_temp_home)"
+  mkdir -p "$home/work"
+  export HOME="$home" SHELL=/bin/bash
+  export PATH="$(repo_root):$PATH"
+  run "$(dt_bin)" jd install --yes
+  [ "$status" -eq 0 ]
+  run bash --noprofile --norc -c '
+    set -e
+    source "$HOME/.bashrc"
+    cd "$HOME/work"
+    jd add-here demo
+    jd add-here list
+    cd "$HOME"
+    jd demo
+    [[ "$PWD" == "$HOME/work" ]]
+    cd "$HOME"
+    jd -- list
+    [[ "$PWD" == "$HOME/work" ]]
+    jd list
+    jd rm demo
+    jd uninstall --yes
+  '
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Saved: demo"* ]]
+  [[ "$output" == *"Removed: demo"* ]]
+  [ -f "$HOME/.dt/jump-dir/aliases" ]
+  ! grep -Fq "# dt:jump-dir start" "$HOME/.bashrc"
+  rm -rf "$home"
 }

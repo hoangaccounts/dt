@@ -57,6 +57,16 @@ chmod +x dt bootstrap tools/*
 
 ### tb
 
+Install the optional direct Bash/Zsh command:
+
+```bash
+dt tb install --yes
+# Open a new terminal or source the printed rc file.
+tb on
+tb off
+tb uninstall --yes
+```
+
 ```bash
 dt tb on
 dt tb off
@@ -68,6 +78,7 @@ dt tb device SERIAL   # select a specific connected device
 Requires Python 3 and an authorized Android device or emulator via ADB. The first use selects the only available device or asks you to choose; the serial is stored in `~/.dt/tb/device`. The tool discovers Google or Samsung TalkBack, targets the current Android user, and preserves other accessibility services. Explicit on/off commands apply immediately; `dt tb` prints help. Status verifies the configured service, not audible speech.
 
 Change History: 2026-12-01 — Added TalkBack controls, persistent device selection and switching.
+2026-12-01 — Added optional direct tb shortcut with reversible installation.
 
 ---
 
@@ -176,6 +187,10 @@ dt git-aliases install
 ---
 
 ### jump-dir
+
+Install the existing shell integration (rerun to upgrade): `dt jd install --yes`. After opening a new terminal or sourcing the printed rc file, use `jd add-here work`, `jd work`, `jd list`, `jd rm work`, and `jd uninstall --yes` directly. Use `jd -- list` to jump to a shortcut named `list` rather than list shortcuts. Uninstall preserves saved mappings.
+
+Change History: 2026-12-01 — Direct jd management commands without dt prefix.
 
 Bookmark and jump to frequently used directories.
 
