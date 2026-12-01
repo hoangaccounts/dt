@@ -22,6 +22,8 @@
 #     - zsh:  ~/.dt/jump-dir/jump-dir.zsh (sourced by ~/.zshrc)
 #     - bash: ~/.dt/jump-dir/jump-dir.bash (sourced by ~/.bashrc / ~/.bash_profile)
 #
+#   After install, management subcommands work directly (e.g. jd add-here work).
+#   Use jd -- <name> to jump to a shortcut named like a subcommand.
 #   After install, run:
 #     jd gs
 #     jd gs/app
@@ -37,6 +39,7 @@
 #   Modifies (install/uninstall only):
 #     ~/.zshrc, ~/.bashrc, ~/.bash_profile (adds/removes a dt-owned source block)
 # DEPS: awk, grep, mkdir, mv, rm, sed
+# MISC: Change History: 2026-12-01 — Direct jd management commands, preserving directory jumps.
 ### END HELP
 
 set -euo pipefail
@@ -474,8 +477,15 @@ _dt_jump_dir_jump() {
   builtin cd "${target}"
 }
 
-jd() { _dt_jump_dir_jump "${1:-}"; }
-jump-dir() { _dt_jump_dir_jump "${1:-}"; }
+jd() {
+  case "${1:-}" in
+    add|add-here|rm|remove|list|path|install|uninstall|status|help|-h|--help)
+      command dt jd "$@" ;;
+    --) shift; _dt_jump_dir_jump "${1:-}" ;;
+    *) _dt_jump_dir_jump "${1:-}" ;;
+  esac
+}
+jump-dir() { jd "$@"; }
 EOF
 }
 
@@ -582,8 +592,15 @@ _dt_jump_dir_jump() {
   builtin cd "$target"
 }
 
-jd() { _dt_jump_dir_jump "${1:-}"; }
-jump-dir() { _dt_jump_dir_jump "${1:-}"; }
+jd() {
+  case "${1:-}" in
+    add|add-here|rm|remove|list|path|install|uninstall|status|help|-h|--help)
+      command dt jd "$@" ;;
+    --) shift; _dt_jump_dir_jump "${1:-}" ;;
+    *) _dt_jump_dir_jump "${1:-}" ;;
+  esac
+}
+jump-dir() { jd "$@"; }
 EOF
 }
 
@@ -679,6 +696,7 @@ install_integration() {
   echo "Next:"
   echo "  source '${rc_files%% *}'"
   echo "  jd <name>"
+  echo "  jd add-here <name>"
 }
 
 uninstall_integration() {
@@ -703,6 +721,7 @@ uninstall_integration() {
   echo "  Removed dt block from: $rc_files"
   echo "  Deleted:              $zsh_file"
   echo "  Deleted:              $bash_file"
+  echo "Open a new terminal to clear the shell functions. Saved directory shortcuts are preserved."
 }
 
 print_status() {
