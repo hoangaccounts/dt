@@ -41,6 +41,7 @@ chmod +x dt bootstrap tools/*
 
 ## Included tools
 
+- **`tb`** — turn Android TalkBack on or off on a remembered ADB device.
 - **`alang` / `aloc`** — switch app languages or iOS regional locales independently.
 - **`ai-context`** — generate structured AI assistant context from your standards, workflows, and projects.
 - **`docs`** — install the standard project docs pack into a target directory.
@@ -53,6 +54,22 @@ chmod +x dt bootstrap tools/*
 ---
 
 ## Tool details
+
+### tb
+
+```bash
+dt tb on
+dt tb off
+dt tb status
+dt tb device          # choose a different device
+dt tb device SERIAL   # select a specific connected device
+```
+
+Requires Python 3 and an authorized Android device or emulator via ADB. The first use selects the only available device or asks you to choose; the serial is stored in `~/.dt/tb/device`. The tool discovers Google or Samsung TalkBack, targets the current Android user, and preserves other accessibility services. Explicit on/off commands apply immediately; `dt tb` prints help. Status verifies the configured service, not audible speech.
+
+Change History: 2026-12-01 — Added TalkBack controls, persistent device selection and switching.
+
+---
 
 ### alang / aloc
 
