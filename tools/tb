@@ -4,12 +4,15 @@
 # TAGS: android
 # SYNOPSIS: dt tb on | off | status | device
 #   dt tb device [SERIAL]
-# SAFETY: confirm (explicit on/off actions apply immediately, like alang)
+#   dt tb install | uninstall [--yes] [--dry-run]
+#   After install: tb on | off | status | device
+# SAFETY: confirm (shell integration only; explicit on/off actions apply immediately)
 # DESCRIPTION: Selects authorized ADB devices and emulators; remembers the
 #   selected serial globally. Changes only the TalkBack accessibility service.
 #   If multiple devices are available and none is saved, prompts to choose.
 # DEPS: python3, adb (Android SDK Platform Tools).
 # MISC: Change History: 2026-12-01 — Introduce TalkBack controls and device selection.
+# MISC: 2026-12-01 — Add reversible direct tb shortcut.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then

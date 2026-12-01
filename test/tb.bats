@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
 # Change History: 2026-12-01 — Cover TalkBack, device selection, and safe failures.
+# 2026-12-01 — Cover shell shortcut lifecycle and conflicts.
 load "support/test_helpers.bash"
 
 setup() {
@@ -107,4 +108,33 @@ teardown() { rm -rf "$HOME"; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"Choose Android device"* ]]
   [ "$(cat "$HOME/.dt/tb/device")" = PIXEL ]
+}
+
+
+@test "tb installs direct shortcut idempotently and preserves selected device" {
+  export SHELL=/bin/bash
+  export PATH="$(repo_root):$PATH"
+  printf '# user configuration\n' > "$HOME/.bashrc"
+  run "$(dt_bin)" tb install --yes
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" tb install --yes
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^# dt:tb start$' "$HOME/.bashrc")" -eq 1 ]
+  run bash --noprofile --norc -c 'source "$HOME/.bashrc"; tb on; tb status; tb off; tb uninstall --yes'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"TalkBack ON"* ]]
+  [[ "$output" == *"TalkBack OFF"* ]]
+  [ "$(cat "$HOME/.bashrc")" = '# user configuration' ]
+  [ "$(cat "$HOME/.dt/tb/device")" = PIXEL ]
+}
+
+@test "tb install refuses user alias and dry-run does not edit rc" {
+  export SHELL=/bin/zsh
+  run "$(dt_bin)" tb install --dry-run
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.zshrc" ]
+  printf "alias tb='echo custom'\n" > "$HOME/.zshrc"
+  run "$(dt_bin)" tb install --yes
+  [ "$status" -ne 0 ]
+  [ "$(cat "$HOME/.zshrc")" = "alias tb='echo custom'" ]
 }
