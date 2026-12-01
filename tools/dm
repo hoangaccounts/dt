@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# VERSION: 0.0.1
+# SUMMARY: Control system dark mode on a remembered Android or iOS simulator.
+# TAGS: android, ios
+# SYNOPSIS: dt dm on | off | status | switch
+#   dt dm switch [ID]
+#   dt dm install | uninstall [--yes] [--dry-run]
+#   After install: dm on | off | status | switch
+# SAFETY: confirm (shell integration only; explicit on/off actions apply immediately)
+# DESCRIPTION: Select an authorized Android device/emulator or booted iOS simulator.
+#   On/off forces dark/light mode; Android automatic schedules are replaced.
+#   Status reads the configured mode and labels automatic modes separately.
+# DEPS: python3; adb for Android; xcrun simctl for iOS.
+# MISC: Change History: 2026-12-01 — Introduce cross-platform dark mode controls.
+### END HELP
+set -euo pipefail
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Install Python 3 to use dm." >&2
+  exit 2
+fi
+exec python3 "$(dirname "$0")/dm.d/dark-mode.py" "$@"

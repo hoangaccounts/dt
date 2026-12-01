@@ -2,10 +2,10 @@
 # VERSION: 0.0.1
 # SUMMARY: Turn Android TalkBack on or off on a remembered device.
 # TAGS: android
-# SYNOPSIS: dt tb on | off | status | device
-#   dt tb device [SERIAL]
+# SYNOPSIS: dt tb on | off | status | switch
+#   dt tb switch [SERIAL]
 #   dt tb install | uninstall [--yes] [--dry-run]
-#   After install: tb on | off | status | device
+#   After install: tb on | off | status | switch
 # SAFETY: confirm (shell integration only; explicit on/off actions apply immediately)
 # DESCRIPTION: Selects authorized ADB devices and emulators; remembers the
 #   selected serial globally. Changes only the TalkBack accessibility service.
@@ -13,6 +13,7 @@
 # DEPS: python3, adb (Android SDK Platform Tools).
 # MISC: Change History: 2026-12-01 — Introduce TalkBack controls and device selection.
 # MISC: 2026-12-01 — Add reversible direct tb shortcut.
+# MISC: 2026-12-01 — Rename device to switch; no legacy alias.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then
