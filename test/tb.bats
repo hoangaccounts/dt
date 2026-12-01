@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # Change History: 2026-12-01 — Cover TalkBack, device selection, and safe failures.
 # 2026-12-01 — Cover shell shortcut lifecycle and conflicts.
+# 2026-12-01 — Rename device selection command to switch.
 load "support/test_helpers.bash"
 
 setup() {
@@ -84,7 +85,7 @@ teardown() { rm -rf "$HOME"; }
   [ "$status" -eq 0 ]
   [[ "$output" != *"Choose Android device"* ]]
   [[ "$output" == *"SAMSUNG"* ]]
-  run "$(dt_bin)" tb device PIXEL
+  run "$(dt_bin)" tb switch PIXEL
   [ "$status" -eq 0 ]
   [ "$(cat "$HOME/.dt/tb/device")" = PIXEL ]
 }
@@ -137,4 +138,10 @@ teardown() { rm -rf "$HOME"; }
   run "$(dt_bin)" tb install --yes
   [ "$status" -ne 0 ]
   [ "$(cat "$HOME/.zshrc")" = "alias tb='echo custom'" ]
+}
+
+@test "tb rejects removed device subcommand" {
+  run "$(dt_bin)" tb device PIXEL
+  [ "$status" -ne 0 ]
+  [ ! -e "$HOME/targets" ]
 }

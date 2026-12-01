@@ -41,6 +41,7 @@ chmod +x dt bootstrap tools/*
 
 ## Included tools
 
+- **`dm`** — control system dark mode on Android and iOS simulators.
 - **`tb`** — turn Android TalkBack on or off on a remembered ADB device.
 - **`alang` / `aloc`** — switch app languages or iOS regional locales independently.
 - **`ai-context`** — generate structured AI assistant context from your standards, workflows, and projects.
@@ -71,14 +72,34 @@ tb uninstall --yes
 dt tb on
 dt tb off
 dt tb status
-dt tb device          # choose a different device
-dt tb device SERIAL   # select a specific connected device
+dt tb switch          # choose a different device
+dt tb switch SERIAL   # select a specific connected device
 ```
 
 Requires Python 3 and an authorized Android device or emulator via ADB. The first use selects the only available device or asks you to choose; the serial is stored in `~/.dt/tb/device`. The tool discovers Google or Samsung TalkBack, targets the current Android user, and preserves other accessibility services. Explicit on/off commands apply immediately; `dt tb` prints help. Status verifies the configured service, not audible speech.
 
 Change History: 2026-12-01 — Added TalkBack controls, persistent device selection and switching.
 2026-12-01 — Added optional direct tb shortcut with reversible installation.
+2026-12-01 — Renamed device command to switch; existing saved selection preserved.
+
+---
+
+### dm
+
+```bash
+dt dm install --yes
+# Open a new terminal or source the printed rc file.
+dm on
+dm off
+dm status
+dm switch
+dm switch ID
+dm uninstall --yes
+```
+
+Works with authorized Android devices/emulators via ADB and booted iOS simulators via Xcode. Saves the selected target independently of tb in `~/.dt/dm/device`. On/off forces dark/light appearance (replaces Android automatic scheduling); status reports configured mode, including automatic/custom modes rather than claiming actual rendering. Physical iOS devices are not supported.
+
+Change History: 2026-12-01 — Added dark mode control and shared device-control helpers.
 
 ---
 
