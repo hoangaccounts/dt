@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # dt — tiny devtools launcher
+# Change History: 2026-12-04 — Guard empty bulk arguments for macOS Bash 3.2.
 # Change History: 2026-12-04 — Bulk install/uninstall for opted-in standalone shortcuts.
 # Change History: 2026-11-29 — Compact command/alias columns for dt list; retain discovery diagnostics and tag filters.
 #
@@ -871,7 +872,9 @@ manage_all_shortcuts() {
   shift
   local yes=0 dry=0 arg file names tool reply failed=0
   local -a installers=() labels=()
-  for arg in "$@"; do
+  while [[ "$#" -gt 0 ]]; do
+    arg="$1"
+    shift
     case "$arg" in
       --yes) yes=1 ;;
       --dry-run) dry=1 ;;
@@ -887,7 +890,7 @@ manage_all_shortcuts() {
     labels+=("$names")
   done
   echo "Bulk $action: dt launcher and standalone shortcuts:"
-  for names in "${labels[@]}"; do printf '  %s\n' "$names"; done
+  for names in ${labels[@]+"${labels[@]}"}; do printf '  %s\n' "$names"; done
   echo "Saved settings and unrelated integrations are preserved."
   if [[ "$dry" -eq 1 ]]; then
     echo "Dry run: no changes."
@@ -915,7 +918,7 @@ manage_all_shortcuts() {
   if [[ "$action" == install ]]; then
     install_dt --yes
   fi
-  for tool in "${installers[@]}"; do
+  for tool in ${installers[@]+"${installers[@]}"}; do
     printf '\n--- %s %s ---\n' "$action" "$tool"
     if ! "$SCRIPT_DIR/dt" "$tool" "$action" --yes; then
       echo "Failed: $tool" >&2
@@ -1020,7 +1023,11 @@ main() {
   install)
     if [[ "${1:-}" == all ]]; then
       shift
-      manage_all_shortcuts install "$@"
+      if [[ "$#" -gt 0 ]]; then
+        manage_all_shortcuts install "$@"
+      else
+        manage_all_shortcuts install
+      fi
       return
     fi
   # Bash 3.2 + `set -u` can treat an empty "$@" expansion as an
@@ -1034,7 +1041,11 @@ main() {
   uninstall)
     if [[ "${1:-}" == all ]]; then
       shift
-      manage_all_shortcuts uninstall "$@"
+      if [[ "$#" -gt 0 ]]; then
+        manage_all_shortcuts uninstall "$@"
+      else
+        manage_all_shortcuts uninstall
+      fi
       return
     fi
   # Same compatibility guard as install.
