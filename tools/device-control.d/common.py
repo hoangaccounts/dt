@@ -1,5 +1,10 @@
-"""Change History: 2026-12-01 — Shared device discovery, selection and shell integration."""
+"""Change History:
+2026-12-01 — Shared device discovery, selection and shell integration.
+2026-12-04 — Share Android/iOS target discovery with font size and show taps.
+"""
+import json
 import os
+import shutil
 from pathlib import Path
 import re
 import shlex
@@ -42,6 +47,34 @@ def devices():
         model = next((s[6:] for s in fields[2:] if s.startswith("model:")), fields[0])
         found[fields[0]] = model.replace("_", " ")
     return found
+
+
+def discover_targets():
+    found = {}
+    errors = []
+    if shutil.which("adb"):
+        try:
+            for serial, model in devices().items():
+                found["android:" + serial] = "Android | " + model
+        except ToolError as exc:
+            errors.append(str(exc))
+    if shutil.which("xcrun"):
+        try:
+            data = json.loads(command("xcrun", "simctl", "list", "devices", "booted", "-j"))
+            for runtime, group in data["devices"].items():
+                if not runtime.startswith("com.apple.CoreSimulator.SimRuntime.iOS-"):
+                    continue
+                for device in group:
+                    if device["state"] == "Booted" and device.get("isAvailable", True):
+                        found["ios:" + device["udid"]] = "iOS simulator | " + device["name"]
+        except (ToolError, ValueError, KeyError, TypeError) as exc:
+            errors.append(str(exc))
+    if errors:
+        if not found:
+            raise ToolError("; ".join(errors))
+        print("Warning: incomplete discovery: " + "; ".join(errors), file=sys.stderr)
+    return found
+
 
 
 def select_device(found, saved, switch=False, requested=None, tool="tb"):

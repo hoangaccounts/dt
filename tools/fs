@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# VERSION: 0.0.1
+# SUMMARY: Control system font size
+# TAGS: android, ios
+# SYNOPSIS: dt fs <number> | status
+#   dt fs switch [ID]
+#   dt fs install | uninstall [--yes] [--dry-run]
+#   After install: fs status
+# DESCRIPTION: 1.0 is default; Android sets font_scale; iOS picks nearest Dynamic Type body scale.
+# SAFETY: Explicit changes apply immediately; shell integration is reversible.
+# DEPS: python3; adb for Android; Xcode for iOS.
+# MISC: Change History: 2026-12-04 — Add Control system font size.
+### END HELP
+set -euo pipefail
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Install Python 3 to use fs." >&2
+  exit 2
+fi
+exec python3 "$(dirname "$0")/device-control.d/display-settings.py" fs "$@"

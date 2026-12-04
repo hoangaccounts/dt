@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# VERSION: 0.0.1
+# SUMMARY: Show or hide tap indicators
+# TAGS: android, ios
+# SYNOPSIS: dt st on | off | status
+#   dt st switch [ID]
+#   dt st install | uninstall [--yes] [--dry-run]
+#   After install: st status
+# DESCRIPTION: Android show_touches; legacy Simulator.app host preference, restart may be needed; Device Hub unsupported.
+# SAFETY: Explicit changes apply immediately; shell integration is reversible.
+# DEPS: python3; adb for Android; Xcode for iOS.
+# MISC: Change History: 2026-12-04 — Add Show or hide tap indicators.
+### END HELP
+set -euo pipefail
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Install Python 3 to use st." >&2
+  exit 2
+fi
+exec python3 "$(dirname "$0")/device-control.d/display-settings.py" st "$@"

@@ -49,3 +49,7 @@
 ## 2026-12-04 — Device Helper
 
 - Added `dh` facade for dark mode, TalkBack, app language and locale, with scoped target switching, saved status, reversible shell shortcut and regression tests. Existing tools and selections remain unchanged.
+
+## 2026-12-04 — Font size and show taps
+
+- Added fs and st with dh routing, verified Android current-user settings, nearest iOS Dynamic Type size and legacy Simulator host tap preferences. Shared device discovery and added mocked regression tests.

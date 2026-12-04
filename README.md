@@ -41,6 +41,9 @@ chmod +x dt bootstrap tools/*
 
 ## Included tools
 
+- **`fs`** — change system font scale.
+- **`st`** — show or hide tap indicators.
+
 - **`dh`** — Device Helper, a unified facade for mobile testing tools.
 
 - **`dm`** — control system dark mode on Android and iOS simulators.
@@ -77,6 +80,25 @@ dh switch dm
 The facade delegates to the existing tools, preserving their configuration and exit codes. `dh status` shows saved target configuration; use `dh dm status` or `dh tb status` for live configured modes. `dh switch` prompts for a target scope; `dh switch lang` or `dh switch locale` opens app/device configuration, while `dh lang switch` chooses a language. The underlying targets remain independent, except language and locale already share app configuration. Existing direct commands remain available. Remove just the facade shortcut with `dh uninstall --yes`.
 
 Change History: 2026-12-04 — Added Device Helper facade; retained independent target state and existing commands.
+
+---
+
+### fs / st
+
+```bash
+dh fs 1.0      # default font size
+dh fs 2.0      # 200% requested scale
+dh fs status
+dh st on
+dh st off
+dh st status
+dh switch fs
+dh switch st
+```
+
+Both tools remember their own device targets. They also work as `dt fs` and `dt st`; install optional direct shortcuts with `dt fs install --yes` and `dt st install --yes`. Android writes and verifies the current user's system settings. Android 14+ scales text nonlinearly; 2.0 is the configured scale, not a guarantee that every glyph doubles. iOS simulator font size selects the nearest Dynamic Type category using the 17-point Body reference; 2.0 maps to accessibility-large (33 points). iOS tap indicators use the legacy Simulator.app host preference, affect all simulator windows, may need an app restart and are not supported for Device Hub or physical iOS devices. Device-only recordings may omit the overlay.
+
+Change History: 2026-12-04 — Added font scale and show taps tools with facade routes and shared discovery.
 
 ---
 

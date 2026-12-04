@@ -1,0 +1,95 @@
+#!/usr/bin/env bats
+# Change History: 2026-12-04 — Cover font scale and tap settings with mocked devices.
+load "support/test_helpers.bash"
+
+setup() {
+  export HOME="$(make_temp_home)"
+  mkdir -p "$HOME/bin"
+  export PATH="$HOME/bin:$PATH"
+  printf '1.0' > "$HOME/font_scale"
+  printf '0' > "$HOME/show_touches"
+  printf 'large' > "$HOME/ios-size"
+  cat > "$HOME/bin/adb" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$*" == "devices -l" ]]; then
+  printf 'List of devices attached\nPIXEL device model:Pixel\n'
+  exit
+fi
+[[ "$1" == "-s" && "$2" == PIXEL && "$3" == shell ]] || exit 1
+if [[ "$4" == "am get-current-user" ]]; then echo 10; exit; fi
+read -r settings flag user action namespace key value <<< "$4"
+[[ "$settings" == settings && "$flag" == --user && "$user" == 10 && "$namespace" == system ]] || exit 1
+case "$key" in font_scale|show_touches) ;; *) exit 1 ;; esac
+case "$action" in
+  get) cat "$HOME/$key" ;;
+  put) if [[ ! -e "$HOME/refuse" ]]; then printf '%s' "$value" > "$HOME/$key"; fi ;;
+  *) exit 1 ;;
+esac
+EOF
+  cat > "$HOME/bin/xcrun" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  "simctl list devices booted -j")
+    printf '%s' '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-18-0":[{"state":"Booted","udid":"SIM","name":"iPhone"}]}}' ;;
+  "simctl ui SIM content_size") cat "$HOME/ios-size" ;;
+  "simctl ui SIM content_size "*) printf '%s' "$5" > "$HOME/ios-size" ;;
+  *) exit 1 ;;
+esac
+EOF
+  chmod +x "$HOME/bin/adb" "$HOME/bin/xcrun"
+}
+
+teardown() { rm -rf "$HOME"; }
+
+@test "fs Android scale and reset use selected user and verify writes" {
+  run "$(dt_bin)" dh switch fs PIXEL
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" dh fs 2.0
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/font_scale")" = 2.0 ]
+  run "$(dt_bin)" fs status
+  [[ "$output" == *"2.0x"* ]]
+  run "$(dt_bin)" fs 1.0
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/font_scale")" = 1.0 ]
+  touch "$HOME/refuse"
+  run "$(dt_bin)" fs 2
+  [ "$status" -ne 0 ]
+}
+
+@test "fs invalid scales fail before changing settings" {
+  for value in 0 -1 nan inf invalid; do
+    run "$(dt_bin)" fs "$value"
+    [ "$status" -ne 0 ]
+  done
+  [ "$(cat "$HOME/font_scale")" = 1.0 ]
+}
+
+@test "fs iOS uses nearest Dynamic Type body category" {
+  run "$(dt_bin)" fs switch SIM
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" fs 2.0
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/ios-size")" = accessibility-large ]
+  [[ "$output" == *"1.94x"* ]]
+  run "$(dt_bin)" fs 1.0
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/ios-size")" = large ]
+}
+
+@test "st Android shows and hides touches and verifies writes" {
+  run "$(dt_bin)" dh switch st PIXEL
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" dh st on
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/show_touches")" = 1 ]
+  run "$(dt_bin)" st status
+  [[ "$output" == *"Show taps ON"* ]]
+  touch "$HOME/refuse"
+  run "$(dt_bin)" st off
+  [ "$status" -ne 0 ]
+  rm "$HOME/refuse"
+  run "$(dt_bin)" dh st off
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/show_touches")" = 0 ]
+}

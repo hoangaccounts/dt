@@ -1,40 +1,15 @@
-"""Change History: 2026-12-01 — Add cross-platform dark mode CLI."""
+"""Change History:
+2026-12-01 — Add cross-platform dark mode CLI.
+2026-12-04 — Reuse shared cross-platform discovery.
+"""
 import argparse
-import json
 from pathlib import Path
 import re
 import shutil
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "device-control.d"))
-from common import ToolError, command, shell, devices, select_device, remember, shell_integration
-
-
-def discover():
-    found = {}
-    errors = []
-    if shutil.which("adb"):
-        try:
-            for serial, model in devices().items():
-                found["android:" + serial] = "Android | " + model
-        except ToolError as exc:
-            errors.append(str(exc))
-    if shutil.which("xcrun"):
-        try:
-            data = json.loads(command("xcrun", "simctl", "list", "devices", "booted", "-j"))
-            for runtime, group in data["devices"].items():
-                if not runtime.startswith("com.apple.CoreSimulator.SimRuntime.iOS-"):
-                    continue
-                for device in group:
-                    if device["state"] == "Booted" and device.get("isAvailable", True):
-                        found["ios:" + device["udid"]] = "iOS simulator | " + device["name"]
-        except (ToolError, ValueError, KeyError, TypeError) as exc:
-            errors.append(str(exc))
-    if errors:
-        if not found:
-            raise ToolError("; ".join(errors))
-        print("Warning: incomplete discovery: " + "; ".join(errors), file=sys.stderr)
-    return found
+from common import ToolError, command, shell, discover_targets, select_device, remember, shell_integration
 
 
 def read_mode(target):
@@ -90,7 +65,7 @@ def main():
         raise ToolError("Install Android SDK Platform Tools or Xcode.")
     path = Path.home() / ".dt" / "dm" / "device"
     saved = path.read_text().strip() if path.exists() else None
-    found = discover()
+    found = discover_targets()
     requested = args.identifier
     if requested and requested not in found:
         matches = [target for target in found if target.split(":", 1)[1] == requested]

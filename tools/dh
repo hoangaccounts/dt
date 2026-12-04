@@ -2,15 +2,17 @@
 # VERSION: 0.0.1
 # SUMMARY: Device Helper — unified facade for mobile device testing tools.
 # TAGS: android, ios
-# SYNOPSIS: dh help [dm|tb|lang|locale]
+# SYNOPSIS: dh help [dm|tb|fs|st|lang|locale]
 #   dh dm on | off | status | switch [ID]
 #   dh tb on | off | status | switch [SERIAL]
+#   dh fs <number> | status | switch [ID]
+#   dh st on | off | status | switch [ID]
 #   dh lang <language> | config | switch | list | reset | status | devices
 #   dh locale <locale> | config | switch | list | reset | status | devices
 #   dh status
-#   dh switch [dm|tb|lang|locale] [args...]
+#   dh switch [dm|tb|fs|st|lang|locale] [args...]
 #   dt dh install | uninstall [--yes] [--dry-run]
-# DESCRIPTION: Routes to dm, tb, alang and aloc without duplicating device logic.
+# DESCRIPTION: Routes to dm, tb, fs, st, alang and aloc without duplicating device logic.
 #   Use dt dh in place of dh before installing the optional shortcut.
 #   Status displays saved targets, not live system appearance or TalkBack.
 #   Switch chooses a tool's target; language/locale target selection uses config.
@@ -18,6 +20,7 @@
 # SAFETY: Existing tool safeguards are preserved; shortcut installation is reversible.
 # DEPS: python3; underlying tools require adb or Xcode as applicable.
 # MISC: Change History: 2026-12-04 — Add Device Helper facade and shell shortcut.
+# MISC: 2026-12-04 — Add fs and st routes and saved targets.
 ### END HELP
 import argparse
 import os
@@ -27,7 +30,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 DT = str(ROOT / "dt")
-ROUTES = {"dm": "dm", "tb": "tb", "lang": "alang", "locale": "aloc",
+ROUTES = {"dm": "dm", "tb": "tb", "fs": "fs", "st": "st", "lang": "alang", "locale": "aloc",
           "alang": "alang", "aloc": "aloc"}
 HELP = ("help", "-h", "--help")
 
@@ -44,7 +47,7 @@ def usage_error(message):
 
 def saved_status():
     print("Saved device targets (not live device status):", flush=True)
-    for tool in ("dm", "tb"):
+    for tool in ("dm", "tb", "fs", "st"):
         path = Path.home() / ".dt" / tool / "device"
         try:
             target = path.read_text().strip() if path.is_file() else ""
@@ -79,19 +82,19 @@ def main(args):
     if action == "switch":
         if not rest:
             if not sys.stdin.isatty():
-                return usage_error("Specify a target scope: dm, tb, lang or locale.")
-            print("Switch target: 1. Dark mode  2. TalkBack  3. App language/locale")
+                return usage_error("Specify a target scope: dm, tb, fs, st, lang or locale.")
+            print("Switch target: 1. Dark mode  2. TalkBack  3. App language/locale  4. Font size  5. Show taps")
             try:
-                choice = input("Choose 1-3: ").strip()
+                choice = input("Choose 1-5: ").strip()
             except EOFError:
                 return usage_error("No target scope selected.")
-            scope = {"1": "dm", "2": "tb", "3": "lang"}.get(choice)
+            scope = {"1": "dm", "2": "tb", "3": "lang", "4": "fs", "5": "st"}.get(choice)
             if not scope:
                 return usage_error("Invalid target scope.")
             rest = [scope]
         scope, *options = rest
         if scope not in ROUTES:
-            return usage_error("Specify a target scope: dm, tb, lang or locale.")
+            return usage_error("Specify a target scope: dm, tb, fs, st, lang or locale.")
         tool = ROUTES[scope]
         if tool in ("alang", "aloc"):
             delegate(tool, "config", *options)

@@ -69,3 +69,12 @@ teardown() { rm -rf "$HOME"; }
   [ "$status" -eq 0 ]
   ! grep -F '# dt:dh start' "$HOME/.bashrc"
 }
+
+@test "dh forwards font scale and show taps routes" {
+  run "$HOME/mock/tools/dh" fs 2.0
+  [ "$status" -eq 0 ]
+  [ "$output" = $'<fs>\n<2.0>' ]
+  run "$HOME/mock/tools/dh" st on
+  [ "$status" -eq 0 ]
+  [ "$output" = $'<st>\n<on>' ]
+}
