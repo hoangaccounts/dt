@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# VERSION: 0.0.2
+# VERSION: 0.0.3
 # SUMMARY: Show or hide tap indicators
 # TAGS: android, ios
 # SYNOPSIS: dt st on | off | status | styles [number|name]
@@ -7,7 +7,7 @@
 #   dt st install | uninstall [--yes] [--dry-run]
 #   After install: st status
 # DESCRIPTION: Android show_touches; legacy Simulator.app host preference, restart may be needed; Device Hub unsupported.
-#   Android styles: circle, crosshair (with trace and coordinates), both.
+#   Android styles: circle, both (circle + crosshair with trace and coordinates).
 #   Selecting a style enables it and remembers it for st on. st off disables both native indicators.
 #   Custom sizes/colors/ripples are not native options. iOS has only the legacy circle.
 # SAFETY: Explicit changes apply immediately; shell integration is reversible.
@@ -16,6 +16,7 @@
 # SHORTCUTS: st
 # MISC: 2026-12-04 — Opt into dt bulk shortcut installation.
 # MISC: 2026-12-04 — Add interactive native style selector and persistence.
+# MISC: 2026-12-04 — Remove redundant crosshair-only style.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then

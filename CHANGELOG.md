@@ -61,3 +61,5 @@
 ## 2026-12-04 — Tap styles
 
 - Added st styles with interactive selection, direct style names/numbers, per-device persistence, native Android crosshair/combined indicators and legacy iOS circle. Custom overlays are not included.
+
+- Removed the redundant crosshair-only selection; option 2 now enables circle + crosshair, and previously saved crosshair-only selections resolve to the combined style.

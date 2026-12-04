@@ -1,6 +1,7 @@
 """Change History:
 2026-12-04 — Add font scale and tap indicator controls.
 2026-12-04 — Add native tap style selection, persistence and verified writes.
+2026-12-04 — Remove crosshair-only style; migrate saved selections to combined style.
 """
 import argparse
 import hashlib
@@ -108,8 +109,7 @@ def simulator_preference(action):
 # No custom size/color is exposed through these settings.
 TAP_STYLES = {
     "circle": ("Small circle", ("1", "0")),
-    "crosshair": ("Crosshair + touch trail and coordinates", ("0", "1")),
-    "both": ("Circle + crosshair", ("1", "1")),
+    "both": ("Circle + crosshair (with trail and coordinates)", ("1", "1")),
 }
 TAP_KEYS = ("show_touches", "pointer_location")
 
@@ -122,6 +122,8 @@ def style_path(identifier):
 def saved_style(identifier):
     path = style_path(identifier)
     value = path.read_text().strip() if path.is_file() else "circle"
+    if value == "crosshair":
+        return "both"  # Legacy saved selection; use remaining combined style.
     if value not in TAP_STYLES:
         raise ToolError("Invalid saved tap style; select a new one with st styles.")
     return value
@@ -192,14 +194,18 @@ def show_taps(platform, identifier, action, requested=None):
         # Remember an active native style, including one selected via Settings.
         before = tap_state(identifier)
         current = next((key for key, (_, values) in TAP_STYLES.items() if values == before), None)
+        if before == ("0", "1"):
+            current = "both"  # External or legacy crosshair-only setting.
         set_tap_state(identifier, ("0", "0"))
         if current:
             remember(style_path(identifier), current)
     actual = tap_state(identifier)
     active = next((key for key, (_, values) in TAP_STYLES.items() if values == actual), None)
-    print(f"Show taps {'ON' if active else 'OFF'} (configured) | Android | {identifier}")
-    print("Style: " + (TAP_STYLES[active][0] if active else
-                        "off; saved: " + TAP_STYLES[saved_style(identifier)][0]))
+    label = (TAP_STYLES[active][0] if active else
+             "Crosshair only (external or legacy setting)" if actual == ("0", "1") else
+             "off; saved: " + TAP_STYLES[saved_style(identifier)][0])
+    print(f"Show taps {'ON' if actual != ('0', '0') else 'OFF'} (configured) | Android | {identifier}")
+    print("Style: " + label)
 
 
 def main(tool, argv):

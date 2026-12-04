@@ -105,17 +105,18 @@ dh st on
 dh st off
 dh st status
 dh st styles      # select native style interactively
-dh st styles crosshair
+dh st styles both
 dh switch fs
 dh switch st
 ```
 
 Both tools remember their own device targets. They also work as `dt fs` and `dt st`; install optional direct shortcuts with `dt fs install --yes` and `dt st install --yes`. Android writes and verifies the current user's system settings. Android 14+ scales text nonlinearly; 2.0 is the configured scale, not a guarantee that every glyph doubles. iOS simulator font size selects the nearest Dynamic Type category using the 17-point Body reference; 2.0 maps to accessibility-large (33 points). iOS tap indicators use the legacy Simulator.app host preference, affect all simulator windows, may need an app restart and are not supported for Device Hub or physical iOS devices. Device-only recordings may omit the overlay.
 
-Android offers circle, crosshair (including traces and coordinates), and both. Selecting a style enables it immediately; the last selected style is remembered per Android device and restored by `st on`. `st off` turns off both indicators. iOS legacy Simulator offers only the circle. Custom large circles, rings and ripples require a separate overlay and are not implemented.
+Android offers small circle and combined circle + crosshair (including traces and coordinates). Selecting a style enables it immediately; the last selected style is remembered per Android device and restored by `st on`. `st off` turns off both indicators. iOS legacy Simulator offers only the circle. Custom large circles, rings and ripples require a separate overlay and are not implemented.
 
 Change History: 2026-12-04 — Added font scale and show taps tools with facade routes and shared discovery.
 2026-12-04 — Added interactive native tap styles and per-device persistence.
+2026-12-04 — Removed redundant crosshair-only option; existing saved selections use combined style.
 
 ---
 

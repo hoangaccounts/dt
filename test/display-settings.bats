@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-04 — Cover two-style menu and legacy migration.
 # Change History: 2026-12-04 — Test tap style selection, persistence and cancellation.
 # Change History: 2026-12-04 — Cover font scale and tap settings with mocked devices.
 load "support/test_helpers.bash"
@@ -96,13 +97,14 @@ teardown() { rm -rf "$HOME"; }
   [ "$(cat "$HOME/show_touches")" = 0 ]
 }
 
-@test "st interactive styles applies crosshair and restores it after off" {
+@test "st interactive styles applies combined style and restores it after off" {
   run "$(dt_bin)" st switch PIXEL
   [ "$status" -eq 0 ]
   run bash -c 'printf "2\n" | "$1" st styles' _ "$(dt_bin)"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Available styles"* ]]
-  [ "$(cat "$HOME/show_touches")" = 0 ]
+  [[ "$output" != *"3. "* ]]
+  [ "$(cat "$HOME/show_touches")" = 1 ]
   [ "$(cat "$HOME/pointer_location")" = 1 ]
   run "$(dt_bin)" st off
   [ "$status" -eq 0 ]
@@ -134,11 +136,30 @@ teardown() { rm -rf "$HOME"; }
   run "$(dt_bin)" st switch PIXEL
   [ "$status" -eq 0 ]
   touch "$HOME/refuse"
-  run "$(dt_bin)" st styles crosshair
+  run "$(dt_bin)" st styles both
   [ "$status" -ne 0 ]
   rm "$HOME/refuse"
   run "$(dt_bin)" st on
   [ "$status" -eq 0 ]
   [ "$(cat "$HOME/show_touches")" = 1 ]
   [ "$(cat "$HOME/pointer_location")" = 0 ]
+}
+
+@test "st removes crosshair-only selection and migrates saved legacy styles" {
+  run "$(dt_bin)" st switch PIXEL
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" st styles crosshair
+  [ "$status" -ne 0 ]
+  mkdir -p "$HOME/.dt/st/styles"
+  key="$(python3 -c 'import hashlib; print(hashlib.sha256(b"PIXEL").hexdigest())')"
+  printf 'crosshair\n' > "$HOME/.dt/st/styles/$key"
+  run "$(dt_bin)" st on
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/show_touches")" = 1 ]
+  [ "$(cat "$HOME/pointer_location")" = 1 ]
+  printf '0' > "$HOME/show_touches"
+  run "$(dt_bin)" st status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Show taps ON"* ]]
+  [[ "$output" == *"external or legacy"* ]]
 }
