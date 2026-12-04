@@ -13,6 +13,8 @@
 # DEPS: python3; iOS: Xcode; Android language: adb and API 33+.
 # MISC: Change History: 2026-11-30 — Prompt-free Android switches; verify after launch.
 # MISC: Change History: 2026-11-29 — Replace al with alang/aloc using shared implementation.
+# SHORTCUTS: alang, aloc
+# MISC: 2026-12-04 — Opt into dt bulk shortcut installation.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then

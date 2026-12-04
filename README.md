@@ -14,6 +14,18 @@ I built a little CLI toolbox I use every day — it helps me stay oriented, cut 
 
 See [`INSTALL`](docs/install/).
 
+Install or uninstall all supported standalone shortcuts together (including the dt launcher):
+
+```bash
+./dt install all --yes
+dt uninstall all --yes
+# Preview either operation with --dry-run.
+```
+
+Bulk operations discover opt-in tool headers, reuse each tool's installer and preserve saved configurations. Includes dh, dm, tb, fs, st, alang, aloc, jd and jump-dir; excludes prompt customization, Git aliases and project/repository setup. Open a new terminal after either operation. If any shortcut fails, successful changes remain and the launcher is retained; resolve the error and retry. The existing PATH entry is preserved on uninstall.
+
+Change History: 2026-12-04 — Added bulk shortcut installation and removal.
+
 ## Design goals
 
 - **No registry:** tools are discovered by scanning `tools/`.
@@ -344,6 +356,7 @@ Create an executable file in `tools/` with the required header keys:
 - `TAGS`
 - `SYNOPSIS`
 - `SAFETY`
+- Optional `SHORTCUTS` lists direct commands installed by this tool; only include it if install/uninstall both accept `--yes` and safely preserve user data. Shared installers opt in once.
 - `### END HELP`
 
 Keep tags strict and lowercase. Run `./dt tags` to see the approved list.

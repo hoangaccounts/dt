@@ -12,6 +12,8 @@
 #   Status reads the configured mode and labels automatic modes separately.
 # DEPS: python3; adb for Android; xcrun simctl for iOS.
 # MISC: Change History: 2026-12-01 — Introduce cross-platform dark mode controls.
+# SHORTCUTS: dm
+# MISC: 2026-12-04 — Opt into dt bulk shortcut installation.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then

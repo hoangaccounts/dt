@@ -10,6 +10,8 @@
 # SAFETY: Explicit changes apply immediately; shell integration is reversible.
 # DEPS: python3; adb for Android; Xcode for iOS.
 # MISC: Change History: 2026-12-04 — Add Control system font size.
+# SHORTCUTS: fs
+# MISC: 2026-12-04 — Opt into dt bulk shortcut installation.
 ### END HELP
 set -euo pipefail
 if ! command -v python3 >/dev/null 2>&1; then

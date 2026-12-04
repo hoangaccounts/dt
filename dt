@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # dt — tiny devtools launcher
+# Change History: 2026-12-04 — Bulk install/uninstall for opted-in standalone shortcuts.
 # Change History: 2026-11-29 — Compact command/alias columns for dt list; retain discovery diagnostics and tag filters.
 #
 # Contract (v0.0.1)
@@ -102,6 +103,8 @@ Usage:
   dt <alias> [args...]   (tool shortcut, if defined)
   dt install   (or: dt -install)
   dt uninstall (or: dt -uninstall)
+  dt install all [--yes] [--dry-run]
+  dt uninstall all [--yes] [--dry-run]
   dt test      (or: dt -test)
 
 Notes:
@@ -665,6 +668,7 @@ list_tags() {
 }
 
 ensure_local_bin_on_path() {
+  local auto_yes="${1:-0}"
   # If ~/.local/bin is already on PATH, nothing to do.
   if [[ ":${PATH}:" == *":${LOCAL_BIN}:"* ]]; then
     return 0
@@ -674,14 +678,17 @@ ensure_local_bin_on_path() {
   echo "Note: '${LOCAL_BIN}' is not currently on PATH."
 
   # If we're not in an interactive TTY, we cannot prompt. Just print instructions.
-  if [[ ! -t 0 ]]; then
+  if [[ ! -t 0 && "$auto_yes" -eq 0 ]]; then
     echo "Add this to your shell profile (e.g., ~/.zshrc or ~/.bashrc):"
     echo "  export PATH=\"${LOCAL_BIN}:\$PATH\""
     return 0
   fi
 
-  echo "Would you like me to add it to your shell profile now? [y/N]"
-  read -r reply || true
+  local reply="y"
+  if [[ "$auto_yes" -eq 0 ]]; then
+    echo "Would you like me to add it to your shell profile now? [y/N]"
+    read -r reply || true
+  fi
   if [[ ! "${reply}" =~ ^[Yy]$ ]]; then
     echo "Ok — not modifying your shell profile."
     echo "Add this line to your shell profile (e.g., ~/.zshrc or ~/.bashrc):"
@@ -763,7 +770,7 @@ install_dt() {
   fi
 
   mkdir -p "${LOCAL_BIN}"
-  ensure_local_bin_on_path
+  ensure_local_bin_on_path "$auto_yes"
   fix_repo_permissions
 
   local target="${SCRIPT_DIR}/dt"
@@ -857,6 +864,75 @@ uninstall_dt() {
   echo "dt is not installed at ${DT_LINK}"
 }
 
+# Discover only explicitly opted-in standalone shortcut installers.
+# Do not run unrelated tool install operations (prompt, git aliases, repo setup).
+manage_all_shortcuts() {
+  local action="$1"
+  shift
+  local yes=0 dry=0 arg file names tool reply failed=0
+  local -a installers=() labels=()
+  for arg in "$@"; do
+    case "$arg" in
+      --yes) yes=1 ;;
+      --dry-run) dry=1 ;;
+      *) echo "Unknown option: $arg" >&2; return 2 ;;
+    esac
+  done
+  for file in "$TOOLS_DIR"/*; do
+    [[ -f "$file" ]] || continue
+    has_valid_header "$file" || continue
+    names="$(read_header_value "$file" SHORTCUTS)"
+    [[ -n "$names" ]] || continue
+    installers+=("$(basename "$file")")
+    labels+=("$names")
+  done
+  echo "Bulk $action: dt launcher and standalone shortcuts:"
+  for names in "${labels[@]}"; do printf '  %s\n' "$names"; done
+  echo "Saved settings and unrelated integrations are preserved."
+  if [[ "$dry" -eq 1 ]]; then
+    echo "Dry run: no changes."
+    return 0
+  fi
+  if [[ "$yes" -eq 0 ]]; then
+    if [[ ! -t 0 ]]; then
+      echo "Confirmation required; pass --yes." >&2
+      return 2
+    fi
+    printf 'Continue? [y/N] '
+    IFS= read -r reply || true
+    case "$reply" in y|Y|yes|YES) ;; *) echo "Canceled."; return 0 ;; esac
+  fi
+  # Never remove or replace another checkout's dt link or an unrelated file.
+  if [[ -L "$DT_LINK" ]]; then
+    if [[ "$(readlink "$DT_LINK")" != "$SCRIPT_DIR/dt" ]]; then
+      echo "Refusing to modify a dt link belonging to another checkout: $DT_LINK" >&2
+      return 2
+    fi
+  elif [[ -e "$DT_LINK" ]]; then
+    echo "Refusing to modify an existing non-symlink: $DT_LINK" >&2
+    return 2
+  fi
+  if [[ "$action" == install ]]; then
+    install_dt --yes
+  fi
+  for tool in "${installers[@]}"; do
+    printf '\n--- %s %s ---\n' "$action" "$tool"
+    if ! "$SCRIPT_DIR/dt" "$tool" "$action" --yes; then
+      echo "Failed: $tool" >&2
+      failed=1
+    fi
+  done
+  if [[ "$failed" -ne 0 ]]; then
+    echo "Some shortcut operations failed; successful changes remain. Resolve errors and retry." >&2
+    echo "The dt launcher has been retained." >&2
+    return 2
+  fi
+  if [[ "$action" == uninstall ]]; then
+    uninstall_dt --yes
+  fi
+  echo "Bulk $action complete. Open a new terminal to refresh shortcuts."
+}
+
 run_tests() {
   local test_dir="${SCRIPT_DIR}/test"
   if [[ ! -d "${test_dir}" ]]; then
@@ -942,6 +1018,11 @@ main() {
     list_tags
     ;;
   install)
+    if [[ "${1:-}" == all ]]; then
+      shift
+      manage_all_shortcuts install "$@"
+      return
+    fi
   # Bash 3.2 + `set -u` can treat an empty "$@" expansion as an
   # unbound special parameter. Avoid expanding when there are no args.
     if [[ "$#" -gt 0 ]]; then
@@ -951,6 +1032,11 @@ main() {
     fi
     ;;
   uninstall)
+    if [[ "${1:-}" == all ]]; then
+      shift
+      manage_all_shortcuts uninstall "$@"
+      return
+    fi
   # Same compatibility guard as install.
     if [[ "$#" -gt 0 ]]; then
       uninstall_dt "$@"

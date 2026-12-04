@@ -21,6 +21,8 @@
 # DEPS: python3; underlying tools require adb or Xcode as applicable.
 # MISC: Change History: 2026-12-04 — Add Device Helper facade and shell shortcut.
 # MISC: 2026-12-04 — Add fs and st routes and saved targets.
+# SHORTCUTS: dh
+# MISC: 2026-12-04 — Opt into dt bulk shortcut installation.
 ### END HELP
 import argparse
 import os

@@ -40,6 +40,8 @@
 #     ~/.zshrc, ~/.bashrc, ~/.bash_profile (adds/removes a dt-owned source block)
 # DEPS: awk, grep, mkdir, mv, rm, sed
 # MISC: Change History: 2026-12-01 — Direct jd management commands, preserving directory jumps.
+# SHORTCUTS: jd, jump-dir
+# MISC: 2026-12-04 — Opt into dt bulk shortcut installation.
 ### END HELP
 
 set -euo pipefail

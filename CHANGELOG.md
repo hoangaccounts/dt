@@ -53,3 +53,7 @@
 ## 2026-12-04 — Font size and show taps
 
 - Added fs and st with dh routing, verified Android current-user settings, nearest iOS Dynamic Type size and legacy Simulator host tap preferences. Shared device discovery and added mocked regression tests.
+
+## 2026-12-04 — Bulk shortcut management
+
+- Added dt install all / uninstall all with confirmation, dry run, opt-in shortcut discovery, preserved settings and failure reporting.
