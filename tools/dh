@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+# VERSION: 0.0.1
+# SUMMARY: Device Helper — unified facade for mobile device testing tools.
+# TAGS: android, ios
+# SYNOPSIS: dh help [dm|tb|lang|locale]
+#   dh dm on | off | status | switch [ID]
+#   dh tb on | off | status | switch [SERIAL]
+#   dh lang <language> | config | switch | list | reset | status | devices
+#   dh locale <locale> | config | switch | list | reset | status | devices
+#   dh status
+#   dh switch [dm|tb|lang|locale] [args...]
+#   dt dh install | uninstall [--yes] [--dry-run]
+# DESCRIPTION: Routes to dm, tb, alang and aloc without duplicating device logic.
+#   Use dt dh in place of dh before installing the optional shortcut.
+#   Status displays saved targets, not live system appearance or TalkBack.
+#   Switch chooses a tool's target; language/locale target selection uses config.
+#   Existing targets remain independent, except lang/locale share app config.
+# SAFETY: Existing tool safeguards are preserved; shortcut installation is reversible.
+# DEPS: python3; underlying tools require adb or Xcode as applicable.
+# MISC: Change History: 2026-12-04 — Add Device Helper facade and shell shortcut.
+### END HELP
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+DT = str(ROOT / "dt")
+ROUTES = {"dm": "dm", "tb": "tb", "lang": "alang", "locale": "aloc",
+          "alang": "alang", "aloc": "aloc"}
+HELP = ("help", "-h", "--help")
+
+
+def delegate(*args):
+    os.execv(DT, [DT, *args])
+
+
+def usage_error(message):
+    print("dh: " + message, file=sys.stderr)
+    print("Run: dh help (or dt dh help)", file=sys.stderr)
+    return 2
+
+
+def saved_status():
+    print("Saved device targets (not live device status):", flush=True)
+    for tool in ("dm", "tb"):
+        path = Path.home() / ".dt" / tool / "device"
+        try:
+            target = path.read_text().strip() if path.is_file() else ""
+        except OSError as exc:
+            print(f"  {tool}: unavailable ({exc})", flush=True)
+            continue
+        print(f"  {tool}: {target or 'not configured'}", flush=True)
+    print("\nApp language / locale:", flush=True)
+    return subprocess.call([DT, "alang", "status"])
+
+
+def main(args):
+    if not args:
+        delegate("help", "dh")
+    action, *rest = args
+    if action in HELP:
+        if not rest:
+            delegate("help", "dh")
+        if len(rest) == 1 and rest[0] in ROUTES:
+            delegate("help", ROUTES[rest[0]])
+        return usage_error("Unknown help topic.")
+    if action in ROUTES:
+        if rest and rest[0] in HELP:
+            if len(rest) != 1:
+                return usage_error("Unexpected help arguments.")
+            delegate("help", ROUTES[action])
+        delegate(ROUTES[action], *rest)
+    if action == "status":
+        if rest:
+            return usage_error("Use dh <tool> status for tool-specific options.")
+        return saved_status()
+    if action == "switch":
+        if not rest:
+            if not sys.stdin.isatty():
+                return usage_error("Specify a target scope: dm, tb, lang or locale.")
+            print("Switch target: 1. Dark mode  2. TalkBack  3. App language/locale")
+            try:
+                choice = input("Choose 1-3: ").strip()
+            except EOFError:
+                return usage_error("No target scope selected.")
+            scope = {"1": "dm", "2": "tb", "3": "lang"}.get(choice)
+            if not scope:
+                return usage_error("Invalid target scope.")
+            rest = [scope]
+        scope, *options = rest
+        if scope not in ROUTES:
+            return usage_error("Specify a target scope: dm, tb, lang or locale.")
+        tool = ROUTES[scope]
+        if tool in ("alang", "aloc"):
+            delegate(tool, "config", *options)
+        delegate(tool, "switch", *options)
+    if action in ("install", "uninstall"):
+        parser = argparse.ArgumentParser(prog="dt dh " + action)
+        parser.add_argument("--yes", action="store_true")
+        parser.add_argument("--dry-run", action="store_true")
+        flags = parser.parse_args(rest)
+        sys.path.insert(0, str(ROOT / "tools" / "device-control.d"))
+        from common import ToolError, shell_integration
+        try:
+            shell_integration("dh", action, flags.yes, flags.dry_run)
+        except (ToolError, OSError) as exc:
+            return usage_error(str(exc))
+        return 0
+    return usage_error("Unknown command: " + action)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)
