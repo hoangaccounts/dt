@@ -1,5 +1,9 @@
-"""Change History: 2026-12-04 — Add font scale and tap indicator controls."""
+"""Change History:
+2026-12-04 — Add font scale and tap indicator controls.
+2026-12-04 — Add native tap style selection, persistence and verified writes.
+"""
 import argparse
+import hashlib
 import math
 from pathlib import Path
 import re
@@ -100,23 +104,108 @@ def simulator_preference(action):
     print("Quit and reopen Simulator.app if needed. Not verified in device video recordings.")
 
 
-def show_taps(platform, identifier, action):
+# Android's native indicators are independent system settings.
+# No custom size/color is exposed through these settings.
+TAP_STYLES = {
+    "circle": ("Small circle", ("1", "0")),
+    "crosshair": ("Crosshair + touch trail and coordinates", ("0", "1")),
+    "both": ("Circle + crosshair", ("1", "1")),
+}
+TAP_KEYS = ("show_touches", "pointer_location")
+
+
+def style_path(identifier):
+    key = hashlib.sha256(identifier.encode("utf-8")).hexdigest()
+    return Path.home() / ".dt" / "st" / "styles" / key
+
+
+def saved_style(identifier):
+    path = style_path(identifier)
+    value = path.read_text().strip() if path.is_file() else "circle"
+    if value not in TAP_STYLES:
+        raise ToolError("Invalid saved tap style; select a new one with st styles.")
+    return value
+
+
+def choose_style(options, requested):
+    print("Available styles:")
+    for index, (key, label) in enumerate(options.items(), 1):
+        print(f"  {index}. {label} [{key}]")
+    if requested is None:
+        try:
+            requested = input(f"Select style [1-{len(options)}]: ").strip()
+        except EOFError:
+            raise ToolError("No style selected.")
+    keys = list(options)
+    if requested in keys:
+        return requested
+    if requested.isascii() and requested.isdigit() and 1 <= int(requested) <= len(keys):
+        return keys[int(requested) - 1]
+    raise ToolError("Unknown style: " + requested)
+
+
+def tap_state(identifier):
+    values = tuple(android_setting(identifier, key) for key in TAP_KEYS)
+    values = tuple("0" if value == "null" else value for value in values)
+    if any(value not in ("0", "1") for value in values):
+        raise ToolError("Unrecognized Android tap settings: " + str(values))
+    return values
+
+
+def set_tap_state(identifier, desired):
+    before = tap_state(identifier)
+    changed = []
+    try:
+        for key, old, value in zip(TAP_KEYS, before, desired):
+            if old != value:
+                changed.append((key, old))
+                actual = android_setting(identifier, key, value)
+                if actual != value:
+                    raise ToolError("Tap setting change could not be verified: " + key)
+        if tap_state(identifier) != desired:
+            raise ToolError("Tap indicator changes could not be verified.")
+    except (ToolError, OSError):
+        for key, old in reversed(changed):
+            try:
+                if android_setting(identifier, key, old) != old:
+                    print("Warning: could not restore " + key, file=sys.stderr)
+            except (ToolError, OSError) as exc:
+                print("Warning: rollback failed for " + key + ": " + str(exc), file=sys.stderr)
+        raise
+
+
+def show_taps(platform, identifier, action, requested=None):
     if platform == "ios":
-        simulator_preference(action)
+        if action == "styles":
+            choose_style({"circle": "Small circle (legacy Simulator only)"}, requested)
+            simulator_preference("on")
+        else:
+            simulator_preference(action)
         return
-    value = android_setting(identifier, "show_touches",
-                            {"on": "1", "off": "0"}.get(action))
-    if value == "null" and action == "status":
-        value = "0"
-    if value not in ("0", "1") or (action != "status" and value != {"on": "1", "off": "0"}[action]):
-        raise ToolError("Show taps setting could not be verified: " + value)
-    print(f"Show taps {'ON' if value == '1' else 'OFF'} (configured) | Android | {identifier}")
+    if action == "styles":
+        selected = choose_style({k: v[0] for k, v in TAP_STYLES.items()}, requested)
+        set_tap_state(identifier, TAP_STYLES[selected][1])
+        remember(style_path(identifier), selected)
+    elif action == "on":
+        set_tap_state(identifier, TAP_STYLES[saved_style(identifier)][1])
+    elif action == "off":
+        # Remember an active native style, including one selected via Settings.
+        before = tap_state(identifier)
+        current = next((key for key, (_, values) in TAP_STYLES.items() if values == before), None)
+        set_tap_state(identifier, ("0", "0"))
+        if current:
+            remember(style_path(identifier), current)
+    actual = tap_state(identifier)
+    active = next((key for key, (_, values) in TAP_STYLES.items() if values == actual), None)
+    print(f"Show taps {'ON' if active else 'OFF'} (configured) | Android | {identifier}")
+    print("Style: " + (TAP_STYLES[active][0] if active else
+                        "off; saved: " + TAP_STYLES[saved_style(identifier)][0]))
 
 
 def main(tool, argv):
     parser = argparse.ArgumentParser(prog="dt " + tool)
     parser.add_argument("action", help="positive font multiplier or status/switch/install/uninstall"
-                        if tool == "fs" else "on/off/status/switch/install/uninstall")
+                        if tool == "fs" else "on/off/status/styles/switch/install/uninstall")
     parser.add_argument("identifier", nargs="?")
     parser.add_argument("--yes", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
@@ -129,20 +218,20 @@ def main(tool, argv):
         return
     if args.yes or args.dry_run:
         parser.error("--yes and --dry-run apply to install/uninstall only.")
-    if args.identifier and action != "switch":
-        parser.error("Target ID is only supported with switch.")
+    if args.identifier and not (action == "switch" or (tool == "st" and action == "styles")):
+        parser.error("Extra argument is only supported with switch or st styles.")
     scale = None
     if action not in ("status", "switch"):
         if tool == "fs":
             scale = multiplier(action)
-        elif action not in ("on", "off"):
-            parser.error("Use on, off, status or switch.")
+        elif action not in ("on", "off", "styles"):
+            parser.error("Use on, off, status, styles or switch.")
     if not shutil.which("adb") and not shutil.which("xcrun"):
         raise ToolError("Install Android SDK Platform Tools or Xcode.")
     path = Path.home() / ".dt" / tool / "device"
     saved = path.read_text().strip() if path.is_file() else None
     found = discover_targets()
-    requested = args.identifier
+    requested = args.identifier if action == "switch" else None
     if requested and requested not in found:
         matches = [key for key in found if key.split(":", 1)[1] == requested]
         if len(matches) == 1:
@@ -154,7 +243,7 @@ def main(tool, argv):
     elif tool == "fs":
         font_size(platform, identifier, scale)
     else:
-        show_taps(platform, identifier, action)
+        show_taps(platform, identifier, action, args.identifier)
     if target != saved:
         remember(path, target)
 

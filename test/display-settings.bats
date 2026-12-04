@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-04 — Test tap style selection, persistence and cancellation.
 # Change History: 2026-12-04 — Cover font scale and tap settings with mocked devices.
 load "support/test_helpers.bash"
 
@@ -8,6 +9,7 @@ setup() {
   export PATH="$HOME/bin:$PATH"
   printf '1.0' > "$HOME/font_scale"
   printf '0' > "$HOME/show_touches"
+  printf '0' > "$HOME/pointer_location"
   printf 'large' > "$HOME/ios-size"
   cat > "$HOME/bin/adb" <<'EOF'
 #!/usr/bin/env bash
@@ -19,7 +21,7 @@ fi
 if [[ "$4" == "am get-current-user" ]]; then echo 10; exit; fi
 read -r settings flag user action namespace key value <<< "$4"
 [[ "$settings" == settings && "$flag" == --user && "$user" == 10 && "$namespace" == system ]] || exit 1
-case "$key" in font_scale|show_touches) ;; *) exit 1 ;; esac
+case "$key" in font_scale|show_touches|pointer_location) ;; *) exit 1 ;; esac
 case "$action" in
   get) cat "$HOME/$key" ;;
   put) if [[ ! -e "$HOME/refuse" ]]; then printf '%s' "$value" > "$HOME/$key"; fi ;;
@@ -92,4 +94,51 @@ teardown() { rm -rf "$HOME"; }
   run "$(dt_bin)" dh st off
   [ "$status" -eq 0 ]
   [ "$(cat "$HOME/show_touches")" = 0 ]
+}
+
+@test "st interactive styles applies crosshair and restores it after off" {
+  run "$(dt_bin)" st switch PIXEL
+  [ "$status" -eq 0 ]
+  run bash -c 'printf "2\n" | "$1" st styles' _ "$(dt_bin)"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Available styles"* ]]
+  [ "$(cat "$HOME/show_touches")" = 0 ]
+  [ "$(cat "$HOME/pointer_location")" = 1 ]
+  run "$(dt_bin)" st off
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/pointer_location")" = 0 ]
+  run "$(dt_bin)" st on
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/pointer_location")" = 1 ]
+  run "$(dt_bin)" dh st styles both
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/show_touches")" = 1 ]
+  [ "$(cat "$HOME/pointer_location")" = 1 ]
+  run "$(dt_bin)" st styles circle
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/pointer_location")" = 0 ]
+}
+
+@test "st invalid or canceled style selection leaves settings unchanged" {
+  run "$(dt_bin)" st switch PIXEL
+  [ "$status" -eq 0 ]
+  run "$(dt_bin)" st styles ripple
+  [ "$status" -ne 0 ]
+  run bash -c '"$1" st styles </dev/null' _ "$(dt_bin)"
+  [ "$status" -ne 0 ]
+  [ "$(cat "$HOME/show_touches")" = 0 ]
+  [ "$(cat "$HOME/pointer_location")" = 0 ]
+}
+
+@test "st failed style changes are not saved" {
+  run "$(dt_bin)" st switch PIXEL
+  [ "$status" -eq 0 ]
+  touch "$HOME/refuse"
+  run "$(dt_bin)" st styles crosshair
+  [ "$status" -ne 0 ]
+  rm "$HOME/refuse"
+  run "$(dt_bin)" st on
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/show_touches")" = 1 ]
+  [ "$(cat "$HOME/pointer_location")" = 0 ]
 }

@@ -57,3 +57,7 @@
 ## 2026-12-04 — Bulk shortcut management
 
 - Added dt install all / uninstall all with confirmation, dry run, opt-in shortcut discovery, preserved settings and failure reporting.
+
+## 2026-12-04 — Tap styles
+
+- Added st styles with interactive selection, direct style names/numbers, per-device persistence, native Android crosshair/combined indicators and legacy iOS circle. Custom overlays are not included.

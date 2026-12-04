@@ -6,7 +6,7 @@
 #   dh dm on | off | status | switch [ID]
 #   dh tb on | off | status | switch [SERIAL]
 #   dh fs <number> | status | switch [ID]
-#   dh st on | off | status | switch [ID]
+#   dh st on | off | status | styles [number|name] | switch [ID]
 #   dh lang <language> | config | switch | list | reset | status | devices
 #   dh locale <locale> | config | switch | list | reset | status | devices
 #   dh status
@@ -23,6 +23,7 @@
 # MISC: 2026-12-04 — Add fs and st routes and saved targets.
 # SHORTCUTS: dh
 # MISC: 2026-12-04 — Opt into dt bulk shortcut installation.
+# MISC: 2026-12-04 — Document st styles route.
 ### END HELP
 import argparse
 import os
