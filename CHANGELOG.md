@@ -45,3 +45,7 @@
 ## 2026-11-29 — Tool discovery
 
 - Simplified `dt list` and tag-filtered lists to aligned command and alias columns. Preserved diagnostics and detailed tool help.
+
+## 2026-12-04 — Device Helper
+
+- Added `dh` facade for dark mode, TalkBack, app language and locale, with scoped target switching, saved status, reversible shell shortcut and regression tests. Existing tools and selections remain unchanged.

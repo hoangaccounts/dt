@@ -41,6 +41,8 @@ chmod +x dt bootstrap tools/*
 
 ## Included tools
 
+- **`dh`** — Device Helper, a unified facade for mobile testing tools.
+
 - **`dm`** — control system dark mode on Android and iOS simulators.
 - **`tb`** — turn Android TalkBack on or off on a remembered ADB device.
 - **`alang` / `aloc`** — switch app languages or iOS regional locales independently.
@@ -55,6 +57,28 @@ chmod +x dt bootstrap tools/*
 ---
 
 ## Tool details
+
+### dh
+
+Install the optional direct command:
+
+```bash
+dt dh install --yes
+# Source the printed shell rc file or open a new terminal.
+dh help
+dh dm on
+dh tb off
+dh lang fr
+dh locale en_GB
+dh status
+dh switch dm
+```
+
+The facade delegates to the existing tools, preserving their configuration and exit codes. `dh status` shows saved target configuration; use `dh dm status` or `dh tb status` for live configured modes. `dh switch` prompts for a target scope; `dh switch lang` or `dh switch locale` opens app/device configuration, while `dh lang switch` chooses a language. The underlying targets remain independent, except language and locale already share app configuration. Existing direct commands remain available. Remove just the facade shortcut with `dh uninstall --yes`.
+
+Change History: 2026-12-04 — Added Device Helper facade; retained independent target state and existing commands.
+
+---
 
 ### tb
 
