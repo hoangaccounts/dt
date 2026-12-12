@@ -113,3 +113,5 @@
 - Simplify interactive copy/replay display to plain dividers around the preview and a single clipboard status footer with slot and shown/total counts.
 
 - Clarify the interactive footer with separate preview and complete clipboard line counts and slot name; retain width-aware fallbacks.
+
+- Lead interactive clipboard footer with the colored copy result, then slot and concise showing-last count.

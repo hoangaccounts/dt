@@ -441,3 +441,5 @@ MIT — see `LICENSE`.
 2026-12-12 — Interactive copy and replay now show three tail lines between plain dividers, followed by a single colored clipboard footer (slot and last N of total lines). No redundant header, hidden-line row, or project path.
 
 2026-12-12 — Interactive footer distinguishes the preview from the full clipboard copy: `Preview: last 3 lines · ✓ Copied all 31 lines to clipboard · build`. Narrow terminals use shorter wording.
+
+2026-12-12 — Interactive footer now leads with clipboard success: `✓ Copied 31 lines to clipboard · build · Showing last 3`. Narrow terminals omit lower-priority metadata as needed.
