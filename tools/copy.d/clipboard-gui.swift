@@ -1,3 +1,4 @@
+// Change History: 2026-12-12 — Group captures by project, improve slot hierarchy, and open files relative to validated directory descriptors.
 // Change History: 2026-12-12 — Native macOS cross-project clipboard browser.
 // No server, no network, no third-party dependencies.
 import AppKit
@@ -7,10 +8,11 @@ import Darwin
 struct Capture: Identifiable {
     let url: URL
     let project: String
+    let scopeID: String?
     let slot: String
     let bytes: Int64
     let modified: Date
-    var id: String { url.path }
+    var id: String { (scopeID ?? "legacy") + "/" + slot }
     var name: String { (project as NSString).lastPathComponent }
 }
 
@@ -32,9 +34,9 @@ struct CaptureStore {
     func captures() -> [Capture] {
         guard statInfo(root, directory: true) != nil else { return [] }
         var entries = [Capture]()
-        func add(_ file: URL, project: String, slot: String) {
+        func add(_ file: URL, project: String, scopeID: String?, slot: String) {
             guard let info = statInfo(file, directory: false) else { return }
-            entries.append(Capture(url: file, project: project, slot: slot, bytes: Int64(info.st_size),
+            entries.append(Capture(url: file, project: project, scopeID: scopeID, slot: slot, bytes: Int64(info.st_size),
                                    modified: Date(timeIntervalSince1970: Double(info.st_mtimespec.tv_sec))))
         }
         let projects = root.appendingPathComponent("projects", isDirectory: true)
@@ -52,31 +54,51 @@ struct CaptureStore {
                 } else { project = fallback }
                 for file in children(folder) where file.pathExtension == "log" {
                     let slot = file.deletingPathExtension().lastPathComponent
-                    if validSlot(slot) { add(file, project: project, slot: slot) }
+                    if validSlot(slot) { add(file, project: project, scopeID: hash, slot: slot) }
                 }
             }
         }
-        add(root.appendingPathComponent("dt-copy.log"), project: "Legacy unscoped capture", slot: "default")
+        add(root.appendingPathComponent("dt-copy.log"), project: "Legacy unscoped capture", scopeID: nil, slot: "default")
         return entries.sorted {
             if $0.modified != $1.modified { return $0.modified > $1.modified }
             return $0.id < $1.id
         }
     }
-    func openCapture(_ item: Capture) throws -> FileHandle {
-        // Recheck parent directories and use O_NOFOLLOW for the final file.
-        let parent = item.url.deletingLastPathComponent()
-        let projects = root.appendingPathComponent("projects", isDirectory: true)
-        guard statInfo(root, directory: true) != nil,
-              parent.path == root.path || (parent.deletingLastPathComponent().path == projects.path &&
-                  statInfo(projects, directory: true) != nil && statInfo(parent, directory: true) != nil) else {
+    private func checkedDirectory(_ fd: Int32) throws -> Int32 {
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_uid == getuid(),
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else {
+            Darwin.close(fd)
             throw CocoaError(.fileReadNoPermission)
         }
-        let fd = open(item.url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
-        guard fd >= 0 else { throw CocoaError(.fileReadNoSuchFile) }
+        return fd
+    }
+
+    func openCapture(_ item: Capture) throws -> FileHandle {
+        // Do not compare URL path strings: macOS may spell temporary paths
+        // as /var or /private/var. Walk only trusted relative components,
+        // checking ownership and rejecting symlinks at every level.
+        let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW
+        let rootFD = try checkedDirectory(Darwin.open(root.path, flags))
+        defer { Darwin.close(rootFD) }
+        let fd: Int32
+        if let hash = item.scopeID {
+            guard hash.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
+                  validSlot(item.slot) else { throw CocoaError(.fileReadNoPermission) }
+            let projectsFD = try checkedDirectory(openat(rootFD, "projects", flags))
+            defer { Darwin.close(projectsFD) }
+            let scopeFD = try checkedDirectory(openat(projectsFD, hash, flags))
+            defer { Darwin.close(scopeFD) }
+            fd = openat(scopeFD, item.slot + ".log", O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        } else {
+            fd = openat(rootFD, "dt-copy.log", O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        }
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_uid == getuid(),
               (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
-            close(fd)
+            Darwin.close(fd)
             throw CocoaError(.fileReadNoPermission)
         }
         return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
@@ -101,6 +123,13 @@ struct CaptureStore {
     }
 }
 
+struct CaptureGroup: Identifiable {
+    let id: String
+    let project: String
+    let items: [Capture]
+    var title: String { (project as NSString).lastPathComponent }
+}
+
 struct ClipboardBrowser: View {
     let store: CaptureStore
     @State private var items: [Capture] = []
@@ -114,12 +143,22 @@ struct ClipboardBrowser: View {
         }
     }
     var current: Capture? { filtered.first { $0.id == selected } }
+    var groups: [CaptureGroup] {
+        Dictionary(grouping: filtered, by: { $0.scopeID ?? "legacy" }).map { id, captures in
+            CaptureGroup(id: id, project: captures[0].project, items: captures)
+        }.sorted {
+            if ($0.id == "legacy") != ($1.id == "legacy") { return $1.id == "legacy" }
+            let order = $0.title.localizedStandardCompare($1.title)
+            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+        }
+    }
+    private var projectCount: Int { Set(items.map { $0.scopeID ?? "legacy" }).count }
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("DT Clipboard").font(.title2.bold())
-                    Text("\(items.count) saved captures across projects").foregroundColor(.secondary)
+                    Text("\(items.count) captures · \(projectCount) groups").foregroundColor(.secondary)
                 }
                 Spacer()
                 Button("Refresh") { refresh() }.keyboardShortcut("r")
@@ -128,30 +167,43 @@ struct ClipboardBrowser: View {
             HSplitView {
                 VStack(alignment: .leading, spacing: 10) {
                     TextField("Filter projects or slots", text: $search)
-                    List(selection: $selected) {
-                        ForEach(filtered) { item in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.name).font(.headline).lineLimit(1)
-                                    Text(item.slot + "  ·  " + ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))
-                                        .font(.caption).foregroundColor(.secondary)
-                                    Text(item.modified, style: .relative).font(.caption2).foregroundColor(.secondary)
+                    if filtered.isEmpty {
+                        Text(search.isEmpty ? "No saved captures" : "No matching captures")
+                            .font(.callout).foregroundColor(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        List(selection: $selected) {
+                            ForEach(groups) { group in
+                                Section {
+                                    ForEach(group.items) { item in
+                                        captureRow(item).tag(item.id)
+                                    }
+                                } header: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: group.id == "legacy" ? "archivebox" : "folder")
+                                        Text(group.title).font(.headline).lineLimit(1)
+                                        Spacer()
+                                        Text(String(group.items.count)).font(.caption).monospacedDigit()
+                                    }
+                                    .help(group.project)
                                 }
-                                Spacer()
-                                Button("Copy") { copy(item) }.buttonStyle(.borderless)
-                            }.padding(.vertical, 4).tag(item.id)
-                        }
+                            }
+                        }.listStyle(.sidebar)
                     }
-                }.padding(12).frame(minWidth: 260, idealWidth: 320)
+                }.padding(12).frame(minWidth: 240, idealWidth: 300, maxWidth: 380)
                 VStack(alignment: .leading, spacing: 10) {
                     if let item = current {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(item.slot).font(.headline)
+                                Text(item.name + " / " + item.slot).font(.headline)
                                 Text(item.project).font(.caption).foregroundColor(.secondary).textSelection(.enabled)
+                                Text(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file) + " · " + item.modified.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption).foregroundColor(.secondary)
                             }
                             Spacer()
-                            Button("Copy") { copy(item) }.keyboardShortcut("c", modifiers: [.command, .shift])
+                            Button { copy(item) } label: {
+                                Label("Copy", systemImage: "doc.on.doc")
+                            }.keyboardShortcut("c", modifiers: [.command, .shift])
                         }
                         ScrollView([.vertical, .horizontal]) {
                             Text(preview).font(.system(.body, design: .monospaced))
@@ -181,12 +233,33 @@ struct ClipboardBrowser: View {
             loadPreview()
         }
     }
+    private func captureRow(_ item: Capture) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "doc.text").foregroundColor(.secondary)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.slot).font(.body.weight(.medium)).lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))
+                    Text("·")
+                    Text(item.modified, style: .relative)
+                }.font(.caption).foregroundColor(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button { copy(item) } label: {
+                Image(systemName: "doc.on.doc")
+            }.buttonStyle(.borderless)
+                .help("Copy " + item.slot)
+                .accessibilityLabel("Copy " + item.slot)
+        }.padding(.vertical, 5)
+    }
     func refresh() {
+        status = ""
         items = store.captures()
         if current == nil { selected = filtered.first?.id }
         loadPreview()
     }
     func loadPreview() {
+        status = ""
         guard let item = current else { preview = ""; return }
         do { preview = try store.preview(item) }
         catch { preview = "Capture unavailable. Refresh to reload."; status = error.localizedDescription }
