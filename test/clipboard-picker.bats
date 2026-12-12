@@ -17,7 +17,7 @@ setup() {
 @test "picker sorts newest first, marks clipboard, copies full contents" {
   run bash -c 'set -euo pipefail; source "$(dirname "$DT_BIN")/tools/copy.d/cache.bash"; init_cache default; source "$(dirname "$DT_BIN")/tools/copy.d/picker.bash"; TERM=dumb project_picker <<< 2'
   [ "$status" -eq 0 ]
-  [[ "$output" == *"1. newer [clipboard]"*"2. older"* ]]
+  [[ "$output" == *"1. newer [clipboard] - 2 lines"*"2. older - 2 lines"* ]]
   [[ "$output" == *"   newer"* ]]
   [[ "$output" == *"Copied to clipboard: older"* ]]
   [ "$(cat "$MOCK_CLIPBOARD")" = $'first\nolder' ]
@@ -41,4 +41,16 @@ setup() {
   run bash -c 'source "$(dirname "$DT_BIN")/tools/copy.d/command.bash"; capture_output_preview "$TMPDIR/preview" 80'
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf 'one\n two\nthree')" ]
+}
+
+# Change History: 2026-12-12 — Verify total counts for empty, blank and unterminated output.
+@test "picker shows total logical lines rather than just preview length" {
+  "$DT_BIN" c empty < /dev/null
+  printf 'only' | "$DT_BIN" c single
+  printf 'one\n\nthree\nfour\nfive' | "$DT_BIN" c many
+  run bash -c 'set -euo pipefail; source "$(dirname "$DT_BIN")/tools/copy.d/cache.bash"; init_cache default; source "$(dirname "$DT_BIN")/tools/copy.d/picker.bash"; TERM=dumb project_picker <<< ""'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"empty - 0 lines"* ]]
+  [[ "$output" == *"single - 1 line"* ]]
+  [[ "$output" == *"many [clipboard] - 5 lines"* ]]
 }

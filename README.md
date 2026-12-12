@@ -472,6 +472,8 @@ MIT — see `LICENSE`.
 
 ### Clipboard command recording (Zsh)
 
-Run `dt cb install --yes` once, then open a new Terminal tab or source your Zsh configuration. Capture as usual: `git status 2>&1 | dt c status`. The full typed command is stored locally as a macOS extended attribute on the capture file. The picker shows one truncated command line and up to three last nonblank output lines. `dt cb --command status` prints the full stored command. Older captures have no command until replaced. `dt cb uninstall --yes` disables recording without deleting existing captures. Commands and output may contain secrets; avoid capturing sensitive data. No Homebrew required.
+Run `dt cb install --yes` once, then open a new Terminal tab or source your Zsh configuration. Capture as usual: `git status 2>&1 | dt c status`. The full typed command is stored locally as a macOS extended attribute on the capture file. The picker shows the total output line count beside each slot, one truncated command line and up to three last nonblank output lines. `dt cb --command status` prints the full stored command. Older captures have no command until replaced. `dt cb uninstall --yes` disables recording without deleting existing captures. Commands and output may contain secrets; avoid capturing sensitive data. No Homebrew required.
 
 Change History: 2026-12-12 — Add reversible Zsh command capture, full-command inspection and three-line output previews; keep command display to one line.
+
+2026-12-12 — Show total output line count in each interactive clipboard entry, including blank lines and a final unterminated line.

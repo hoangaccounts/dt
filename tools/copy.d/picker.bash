@@ -1,13 +1,17 @@
 # Change History: 2026-12-12 — Add current-project numbered clipboard picker, newest first, with live clipboard matching and bounded previews.
 # Change History: 2026-12-12 — Display one bounded command line and the last three nonblank output lines per entry.
+# Change History: 2026-12-12 — Show total logical output lines alongside each slot, including blank and unterminated lines.
 # Sourced after cache.bash.
 source "$(dirname "${BASH_SOURCE[0]}")/command.bash"
+picker_line_count() {
+  if [[ "$1" == 1 ]]; then printf '1 line'; else printf '%s lines' "$1"; fi
+}
 project_picker() (
   local name file i current=-1 selected=0 offset=0 page=8 cols=80 rows=24
   local dimensions key suffix digits="" message="" snapshot clipboard_snapshot
   local color="" reset="" green="" inverse="" result
-  local -a paths names previews commands
-  paths=(); names=(); previews=(); commands=()
+  local -a paths names previews commands counts
+  paths=(); names=(); previews=(); commands=(); counts=()
   # Slot names are validated before use; ls sorts by the actual filesystem mtime.
   while IFS= read -r name; do
     [[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\.log$ ]] || continue
@@ -43,6 +47,7 @@ project_picker() (
     (( command_limit >= 1 )) || command_limit=1
     commands+=("$(capture_command_preview "${paths[$i]}" "$command_limit")")
     previews+=("$(capture_output_preview "${paths[$i]}" "$limit")")
+    counts+=("$(LC_ALL=C awk 'END {print NR+0}' "${paths[$i]}")")
   done
   if [[ -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
     green=$'\033[1;32m'; inverse=$'\033[7m'; reset=$'\033[0m'
@@ -52,7 +57,7 @@ project_picker() (
     for i in "${!paths[@]}"; do
       color=""
       [[ "$i" != "$current" ]] || color=" [clipboard]"
-      printf '%d. %s%s\n   $ %s\n' "$((i+1))" "${names[$i]}" "$color" "${commands[$i]}"
+      printf '%d. %s%s - %s\n   $ %s\n' "$((i+1))" "${names[$i]}" "$color" "$(picker_line_count "${counts[$i]}")" "${commands[$i]}"
       printf '%s\n' "${previews[$i]}" | sed 's/^/   /'
     done
     printf 'Number to copy (Enter to cancel): '
@@ -80,6 +85,18 @@ project_picker() (
           # Put the current marker first so it survives narrow terminals.
           label="$marker $((i+1)). [clipboard] ${names[$i]}"
           color="$green$color"
+        fi
+        local count_suffix=" - $(picker_line_count "${counts[$i]}")"
+        local label_limit=$((cols-1-${#count_suffix}))
+        if (( label_limit > 0 )); then
+          if (( ${#label} > label_limit && label_limit > 3 )); then
+            label="${label:0:$((label_limit-3))}..."
+          else
+            label="${label:0:label_limit}"
+          fi
+          label="$label$count_suffix"
+        else
+          label="$(picker_line_count "${counts[$i]}")"
         fi
         printf '%s%s%s\n' "$color" "${label:0:cols}" "$reset"
         printf '   $ %s\n' "${commands[$i]}"
