@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-12 — Test repeated menu selection, invalid input, quit and cleanup.
 # Change History: 2026-12-12 — Exercise terminal browser copy and cleanup, including clipboard failure.
 # Change History: 2026-12-12 — Cross-project catalog and backward compatibility regression coverage.
 # Change History: 2026-12-12 — Verify clipboard aliases, including piped capture and argument-free replay.
@@ -258,4 +259,26 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   run "$DT_BIN" cb build
   [ "$status" -eq 0 ]
   [ "$output" = retained ]
+}
+
+@test "terminal menu supports multiple selections, invalid input and explicit quit" {
+  capture first build
+  capture second tests
+  run bash -c 'set -euo pipefail; source "$(dirname "$DT_BIN")/tools/copy.d/cache.bash"; init_cache default; source "$(dirname "$DT_BIN")/tools/copy.d/browser.bash"; printf "99\n1\n2\nq\n" | browse_menu'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Invalid selection"* ]]
+  [[ "$output" == *first* ]]
+  [[ "$output" == *second* ]]
+  [ "$(printf '%s\n' "$output" | grep -c 'Copied to clipboard.')" -eq 2 ]
+  [ "$(cat "$MOCK_CLIPBOARD")" = second ]
+  [ -z "$(find "$TMPDIR/dt-copy-$UID" -name '.browse.*' -print)" ]
+}
+
+@test "terminal menu continues after clipboard failure and exits on Enter" {
+  capture retained build
+  export MOCK_FAIL=1
+  run bash -c 'set -euo pipefail; source "$(dirname "$DT_BIN")/tools/copy.d/cache.bash"; init_cache default; source "$(dirname "$DT_BIN")/tools/copy.d/browser.bash"; printf "1\n1\n\n" | browse_menu'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | grep -c 'Copy failed. Select another capture')" -eq 2 ]
+  [ -z "$(find "$TMPDIR/dt-copy-$UID" -name '.browse.*' -print)" ]
 }

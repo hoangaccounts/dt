@@ -1,3 +1,4 @@
+# Change History: 2026-12-12 — Repeat terminal selection until explicit exit; refresh catalog between selections.
 # Change History: 2026-12-12 — Keep interactive cleanup in a subshell; correct legacy label and support empty catalogs under Bash 3.2.
 # Change History: 2026-12-12 — Cross-project terminal listing and interactive copy.
 # Source after cache.bash and init_cache.
@@ -46,33 +47,45 @@ show_captures() {
 }
 
 browse_captures() (
-  collect_captures
-  show_captures
-  [[ -n "${capture_paths[0]:-}" ]] || return 0
   if [[ ! -t 0 ]]; then
     echo "Interactive terminal required; use dt cb --all to list." >&2
     return 2
   fi
-  local choice
-  # The EXIT trap runs after local variables leave scope; keep the snapshot
-  # variable in this subshell rather than in function-local storage.
-  printf 'Select capture to copy (Enter cancels): ' >&2
-  IFS= read -r choice || return 0
-  [[ -n "$choice" ]] || return 0
-  if [[ ! "$choice" =~ ^[1-9][0-9]{0,8}$ ]] || (( choice > ${#capture_paths[@]} )); then
-    echo "Invalid selection." >&2
-    return 2
-  fi
-  copy_selected_capture "${capture_paths[$((choice-1))]}"
+  browse_menu
 )
+
+browse_menu() {
+  local choice
+  while true; do
+    collect_captures
+    printf '\n'
+    show_captures
+    [[ -n "${capture_paths[0]:-}" ]] || return 0
+    printf 'Select capture to copy (q or Enter to quit): ' >&2
+    IFS= read -r choice || return 0
+    case "$choice" in
+      ""|q|Q) return 0 ;;
+    esac
+    if [[ ! "$choice" =~ ^[1-9][0-9]{0,8}$ ]] || (( choice > ${#capture_paths[@]} )); then
+      echo "Invalid selection. Try again." >&2
+      continue
+    fi
+    printf '\n'
+    if copy_selected_capture "${capture_paths[$((choice-1))]}"; then
+      printf '\nCopied to clipboard.\n'
+    else
+      printf '\nCopy failed. Select another capture or quit.\n' >&2
+    fi
+  done
+}
 
 copy_selected_capture() (
   log="$1"
   safe_log "$log"
   require_capture
-  snapshot="$(mktemp "$root/.browse.XXXXXXXX")"
+  snapshot="$(mktemp "$root/.browse.XXXXXXXX")" || return 1
   trap 'rm -f "$snapshot"' EXIT
-  tee "$snapshot" < "$log"
+  tee "$snapshot" < "$log" || return 1
   if ! command -v pbcopy >/dev/null 2>&1 || ! pbcopy < "$snapshot"; then
     echo "Clipboard copy failed; capture remains saved." >&2
     return 1

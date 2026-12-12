@@ -14,12 +14,14 @@
 # DESCRIPTION: Without arguments, list this project's slots and byte counts.
 #   Give a slot name (including default) to print its saved contents without copying.
 #   --clear removes the default or specified slot; --clear --all removes all slots in this project.
-#   --all lists every project; --browse selects a capture to display and copy.
+#   --all lists every project; --browse repeatedly selects captures to display and copy.
+#   Enter or q exits the browser; --browser is an alias for --browse.
 #   --gui launches a native macOS browser with previews and a Copy button.
 # SAFETY: Cleanup and inspection never change the system clipboard; explicit Copy or --browse does.
 #   In-flight captures can finish after cleanup. Logs may contain sensitive data.
 # DEPS: Bash 3.2+, shasum or sha256sum, wc, cat. GUI requires macOS Swift toolchain.
 ### END HELP
+# Change History: 2026-12-12 — Keep terminal browser open until q or Enter; accept --browser alias.
 # Change History: 2026-12-12 — Pass an absolute GUI source path to the native launcher.
 # Change History: 2026-12-12 — Compile GUI with swiftc instead of Swift interpreter to avoid JIT linker failures.
 # Change History: 2026-12-12 — Add native GUI and all-project terminal browsing.
@@ -33,7 +35,7 @@ case "${1:-}" in
   --help|-h|help) usage; exit 0 ;;
 esac
 case "${1:-}" in
-  --all|--browse|--gui)
+  --all|--browse|--browser|--gui)
     [[ "$#" -eq 1 ]] || { usage >&2; exit 2; }
     init_cache default
     if [[ "$1" == --gui ]]; then
