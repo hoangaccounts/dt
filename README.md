@@ -469,3 +469,9 @@ MIT — see `LICENSE`.
 2026-12-12 — Interactive footer now leads with clipboard success: `✓ Copied 31 lines to clipboard · build · Showing last 3`. Narrow terminals omit lower-priority metadata as needed.
 
 2026-12-12 — Bare interactive `dt cb` now selects current-project captures newest first, previews their last nonblank line, marks live clipboard matches and exits after a successful copy. `--list`, cross-project browsing and GUI remain available.
+
+### Clipboard command recording (Zsh)
+
+Run `dt cb install --yes` once, then open a new Terminal tab or source your Zsh configuration. Capture as usual: `git status 2>&1 | dt c status`. The full typed command is stored locally as a macOS extended attribute on the capture file. The picker shows one truncated command line and up to three last nonblank output lines. `dt cb --command status` prints the full stored command. Older captures have no command until replaced. `dt cb uninstall --yes` disables recording without deleting existing captures. Commands and output may contain secrets; avoid capturing sensitive data. No Homebrew required.
+
+Change History: 2026-12-12 — Add reversible Zsh command capture, full-command inspection and three-line output previews; keep command display to one line.

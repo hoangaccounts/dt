@@ -7,12 +7,18 @@
 # SYNOPSIS: dt clipboard
 #   dt clipboard [slot]
 #   dt clipboard --list
+#   dt clipboard install [--yes]
+#   dt clipboard uninstall [--yes]
+#   dt clipboard --command [slot]
 #   dt clipboard --clear [slot]
 #   dt clipboard --clear --all
 #   dt clipboard --all
 #   dt clipboard --browse
 #   dt clipboard --gui
 # DESCRIPTION: Without arguments in a terminal, select a current-project capture, newest first.
+#   Displays one line of command and up to three last nonblank output lines.
+#   Install enables automatic Zsh command recording; --command prints the full saved command.
+#   Commands can contain secrets; avoid capturing sensitive commands.
 #   Number + Enter or arrow keys + Enter copies and exits; Esc or q cancels.
 #   A clipboard marker identifies the newest saved capture matching actual clipboard contents.
 #   --list or redirected invocation lists this project's slots without changing clipboard.
@@ -36,6 +42,7 @@
 # Change History: 2026-12-12 — Add native GUI and all-project terminal browsing.
 # Change History: 2026-12-12 — Add dt cb shortcut.
 # Change History: 2026-12-12 — Add scoped DT clipboard inspection and cleanup.
+# Change History: 2026-12-12 — Add command recording setup, full-command inspection and richer picker previews.
 set -euo pipefail
 umask 077
 usage() { awk 'NR>1 && /^### END HELP$/ {exit} NR>1 {sub(/^# ?/,""); print}' "$0"; }
@@ -44,6 +51,16 @@ case "${1:-}" in
   --help|-h|help) usage; exit 0 ;;
 esac
 case "${1:-}" in
+  install|uninstall)
+    action="$1"; shift
+    source "$(dirname "${BASH_SOURCE[0]}")/copy.d/hook.bash"
+    clipboard_hook_manage "$action" "$@" ;;
+  --command)
+    [[ "$#" -le 2 ]] || { usage >&2; exit 2; }
+    init_cache "${2-default}"
+    require_capture
+    source "$(dirname "${BASH_SOURCE[0]}")/copy.d/command.bash"
+    capture_command_read "$log" || { echo "No recorded command for this capture." >&2; exit 1; } ;;
   --all|--browse|--browser|--gui)
     [[ "$#" -eq 1 ]] || { usage >&2; exit 2; }
     init_cache default

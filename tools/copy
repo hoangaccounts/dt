@@ -6,6 +6,7 @@
 # RUN_WITHOUT_ARGS: stdin
 # SYNOPSIS: command 2>&1 | dt copy [slot]
 # DESCRIPTION: Default slot is default. A named slot is optional.
+#   Install command recording with dt cb install --yes (Zsh). Full typed commands are saved locally.
 #   All directories inside a Git worktree share captures; outside Git, use the physical current directory.
 #   Console preview: last three nonblank lines (up to 200 characters each) and clipboard status.
 #   Use dt paste [slot] to replay or dt clipboard [slot] for full output.
@@ -21,10 +22,12 @@
 # Change History: 2026-12-12 — Project scopes and named slots.
 # Change History: 2026-12-12 — Separate replay into dt paste.
 # Change History: 2026-12-12 — Display saved output on replay; initial shared capture.
+# Change History: 2026-12-12 — Attach full shell command to the capture before atomic publication.
 set -euo pipefail
 umask 077
 usage() { awk 'NR>1 && /^### END HELP$/ {exit} NR>1 {sub(/^# ?/,""); print}' "$0"; }
 source "$(dirname "${BASH_SOURCE[0]}")/copy.d/cache.bash"
+source "$(dirname "${BASH_SOURCE[0]}")/copy.d/command.bash"
 case "${1:-}" in
   --help|-h|help) usage; exit 0 ;;
 esac
@@ -35,6 +38,7 @@ init_cache "${1-default}"
 capture="$(mktemp "$dir/.capture.XXXXXXXX")"
 trap 'rm -f "$capture"' EXIT
 cat > "$capture"
+capture_command_write "$capture"
 # Open this capture before atomic publication; even concurrent replacement of
 # the same slot cannot cause this invocation to copy someone else's output.
 exec 3< "$capture"

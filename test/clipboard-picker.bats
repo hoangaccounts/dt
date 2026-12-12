@@ -29,3 +29,16 @@ setup() {
   [[ "$output" != *"[clipboard]"* ]]
   [ "$(cat "$MOCK_CLIPBOARD")" = external ]
 }
+
+# Change History: 2026-12-12 — Exercise bounded command and three-line output previews.
+@test "command preview flattens multiline command and truncates without mutating source" {
+  run bash -c 'source "$(dirname "$DT_BIN")/tools/copy.d/command.bash"; capture_command_read() { printf "git status\nand more arguments"; }; capture_command_preview ignored 14'
+  [ "$status" -eq 0 ]
+  [ "$output" = 'git status ...' ]
+}
+@test "output preview retains last three nonblank lines" {
+  printf 'discard\none\n\n two\nthree\n' > "$TMPDIR/preview"
+  run bash -c 'source "$(dirname "$DT_BIN")/tools/copy.d/command.bash"; capture_output_preview "$TMPDIR/preview" 80'
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'one\n two\nthree')" ]
+}

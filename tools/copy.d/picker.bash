@@ -1,11 +1,13 @@
 # Change History: 2026-12-12 — Add current-project numbered clipboard picker, newest first, with live clipboard matching and bounded previews.
+# Change History: 2026-12-12 — Display one bounded command line and the last three nonblank output lines per entry.
 # Sourced after cache.bash.
+source "$(dirname "${BASH_SOURCE[0]}")/command.bash"
 project_picker() (
   local name file i current=-1 selected=0 offset=0 page=8 cols=80 rows=24
   local dimensions key suffix digits="" message="" snapshot clipboard_snapshot
   local color="" reset="" green="" inverse="" result
-  local -a paths names previews
-  paths=(); names=(); previews=()
+  local -a paths names previews commands
+  paths=(); names=(); previews=(); commands=()
   # Slot names are validated before use; ls sorts by the actual filesystem mtime.
   while IFS= read -r name; do
     [[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\.log$ ]] || continue
@@ -32,12 +34,15 @@ project_picker() (
   fi
   (( cols > 0 )) || cols=80
   (( rows > 0 )) || rows=24
-  page=$(( (rows-5)/2 ))
+  page=$(( (rows-5)/5 ))
   (( page >= 1 )) || page=1
   local limit=$((cols-4))
   (( limit >= 1 )) || limit=1
   for i in "${!paths[@]}"; do
-    previews+=("$(last_preview_line "$limit" < "${paths[$i]}")") || return 1
+    local command_limit=$((limit-2))
+    (( command_limit >= 1 )) || command_limit=1
+    commands+=("$(capture_command_preview "${paths[$i]}" "$command_limit")")
+    previews+=("$(capture_output_preview "${paths[$i]}" "$limit")")
   done
   if [[ -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
     green=$'\033[1;32m'; inverse=$'\033[7m'; reset=$'\033[0m'
@@ -47,7 +52,8 @@ project_picker() (
     for i in "${!paths[@]}"; do
       color=""
       [[ "$i" != "$current" ]] || color=" [clipboard]"
-      printf '%d. %s%s\n   %s\n' "$((i+1))" "${names[$i]}" "$color" "${previews[$i]}"
+      printf '%d. %s%s\n   $ %s\n' "$((i+1))" "${names[$i]}" "$color" "${commands[$i]}"
+      printf '%s\n' "${previews[$i]}" | sed 's/^/   /'
     done
     printf 'Number to copy (Enter to cancel): '
     IFS= read -r digits || return 0
@@ -76,7 +82,8 @@ project_picker() (
           color="$green$color"
         fi
         printf '%s%s%s\n' "$color" "${label:0:cols}" "$reset"
-        printf '   %s\n' "${previews[$i]}"
+        printf '   $ %s\n' "${commands[$i]}"
+        printf '%s\n' "${previews[$i]}" | sed 's/^/   /'
       done
       printf '\nUp/Down | Number + Enter | Enter: copy | Esc/q: quit\n'
       if [[ -n "$digits" ]]; then printf 'Number: %s\n' "$digits"; else printf '%s\n' "$message"; fi
