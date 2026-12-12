@@ -477,3 +477,5 @@ Run `dt cb install --yes` once, then open a new Terminal tab or source your Zsh 
 Change History: 2026-12-12 — Add reversible Zsh command capture, full-command inspection and three-line output previews; keep command display to one line.
 
 2026-12-12 — Show total output line count in each interactive clipboard entry, including blank lines and a final unterminated line.
+
+2026-12-12 — Label clipboard picker previews `Command:` and `Output:`; use cyan for the command and muted gray for the output label when color is enabled. Keep previews width-bounded and adjust paging for the extra label row.

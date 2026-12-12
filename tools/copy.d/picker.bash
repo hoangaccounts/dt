@@ -1,15 +1,30 @@
 # Change History: 2026-12-12 — Add current-project numbered clipboard picker, newest first, with live clipboard matching and bounded previews.
 # Change History: 2026-12-12 — Display one bounded command line and the last three nonblank output lines per entry.
 # Change History: 2026-12-12 — Show total logical output lines alongside each slot, including blank and unterminated lines.
+# Change History: 2026-12-12 — Label command and output previews; use cyan and muted gray; adjust width and paging.
 # Sourced after cache.bash.
 source "$(dirname "${BASH_SOURCE[0]}")/command.bash"
 picker_line_count() {
   if [[ "$1" == 1 ]]; then printf '1 line'; else printf '%s lines' "$1"; fi
 }
+# Keep labels and preview rows within the terminal width.
+picker_render_preview() {
+  local cmd="$1" output="$2" width="$3" cyan="$4" muted="$5" reset="$6"
+  local line max=$((width-1))
+  (( max > 0 )) || max=1
+  line="   Command: $cmd"
+  printf '%s%s%s\n' "$cyan" "${line:0:max}" "$reset"
+  line="   Output:"
+  printf '%s%s%s\n' "$muted" "${line:0:max}" "$reset"
+  while IFS= read -r line; do
+    line="     $line"
+    printf '%s\n' "${line:0:max}"
+  done <<< "$output"
+}
 project_picker() (
   local name file i current=-1 selected=0 offset=0 page=8 cols=80 rows=24
   local dimensions key suffix digits="" message="" snapshot clipboard_snapshot
-  local color="" reset="" green="" inverse="" result
+  local color="" reset="" green="" inverse="" cyan="" muted="" result
   local -a paths names previews commands counts
   paths=(); names=(); previews=(); commands=(); counts=()
   # Slot names are validated before use; ls sorts by the actual filesystem mtime.
@@ -38,12 +53,12 @@ project_picker() (
   fi
   (( cols > 0 )) || cols=80
   (( rows > 0 )) || rows=24
-  page=$(( (rows-5)/5 ))
+  page=$(( (rows-5)/6 ))
   (( page >= 1 )) || page=1
-  local limit=$((cols-4))
+  local limit=$((cols-6))
   (( limit >= 1 )) || limit=1
   for i in "${!paths[@]}"; do
-    local command_limit=$((limit-2))
+    local command_limit=$((cols-13))
     (( command_limit >= 1 )) || command_limit=1
     commands+=("$(capture_command_preview "${paths[$i]}" "$command_limit")")
     previews+=("$(capture_output_preview "${paths[$i]}" "$limit")")
@@ -51,14 +66,15 @@ project_picker() (
   done
   if [[ -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
     green=$'\033[1;32m'; inverse=$'\033[7m'; reset=$'\033[0m'
+    cyan=$'\033[36m'; muted=$'\033[2m'
   fi
   # Dumb terminals still get a numbered menu without escape sequences.
   if [[ "${TERM:-dumb}" == dumb ]]; then
     for i in "${!paths[@]}"; do
       color=""
       [[ "$i" != "$current" ]] || color=" [clipboard]"
-      printf '%d. %s%s - %s\n   $ %s\n' "$((i+1))" "${names[$i]}" "$color" "$(picker_line_count "${counts[$i]}")" "${commands[$i]}"
-      printf '%s\n' "${previews[$i]}" | sed 's/^/   /'
+      printf '%d. %s%s - %s\n' "$((i+1))" "${names[$i]}" "$color" "$(picker_line_count "${counts[$i]}")"
+      picker_render_preview "${commands[$i]}" "${previews[$i]}" "$cols" "$cyan" "$muted" "$reset"
     done
     printf 'Number to copy (Enter to cancel): '
     IFS= read -r digits || return 0
@@ -99,8 +115,8 @@ project_picker() (
           label="$(picker_line_count "${counts[$i]}")"
         fi
         printf '%s%s%s\n' "$color" "${label:0:cols}" "$reset"
-        printf '   $ %s\n' "${commands[$i]}"
-        printf '%s\n' "${previews[$i]}" | sed 's/^/   /'
+
+        picker_render_preview "${commands[$i]}" "${previews[$i]}" "$cols" "$cyan" "$muted" "$reset"
       done
       printf '\nUp/Down | Number + Enter | Enter: copy | Esc/q: quit\n'
       if [[ -n "$digits" ]]; then printf 'Number: %s\n' "$digits"; else printf '%s\n' "$message"; fi
