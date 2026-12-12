@@ -89,3 +89,5 @@
 - Clarified clipboard browser visual hierarchy: 20-point bold project headers, indented 14-point slot rows, clear section spacing and a restrained selection highlight instead of the gray native sidebar. No capture or storage behavior changed.
 
 - Keep terminal clipboard browsing active after copy or invalid input, refresh the menu between selections, and exit on q, Enter or EOF. Accept --browser as an alias for --browse; add repeated-selection regression tests.
+
+- Added confirmed per-capture deletion in the native clipboard browser. Validate owner, file type and captured file identity before deleting; refresh the catalog without touching the macOS clipboard.

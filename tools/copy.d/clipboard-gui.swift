@@ -1,3 +1,4 @@
+// Change History: 2026-12-12 — Add confirmed deletion of individual GUI captures using validated directory-relative access.
 // Change History: 2026-12-12 — Replace muted native sidebar sections with prominent project headings and simple indented rows.
 // Change History: 2026-12-12 — Group captures by project, improve slot hierarchy, and open files relative to validated directory descriptors.
 // Change History: 2026-12-12 — Native macOS cross-project clipboard browser.
@@ -13,6 +14,9 @@ struct Capture: Identifiable {
     let slot: String
     let bytes: Int64
     let modified: Date
+    let device: dev_t
+    let inode: ino_t
+    let modifiedNanoseconds: Int
     var id: String { (scopeID ?? "legacy") + "/" + slot }
     var name: String { (project as NSString).lastPathComponent }
 }
@@ -38,7 +42,9 @@ struct CaptureStore {
         func add(_ file: URL, project: String, scopeID: String?, slot: String) {
             guard let info = statInfo(file, directory: false) else { return }
             entries.append(Capture(url: file, project: project, scopeID: scopeID, slot: slot, bytes: Int64(info.st_size),
-                                   modified: Date(timeIntervalSince1970: Double(info.st_mtimespec.tv_sec))))
+                                   modified: Date(timeIntervalSince1970: Double(info.st_mtimespec.tv_sec)),
+                                   device: info.st_dev, inode: info.st_ino,
+                                   modifiedNanoseconds: info.st_mtimespec.tv_nsec))
         }
         let projects = root.appendingPathComponent("projects", isDirectory: true)
         if statInfo(projects, directory: true) != nil {
@@ -76,14 +82,11 @@ struct CaptureStore {
         return fd
     }
 
-    func openCapture(_ item: Capture) throws -> FileHandle {
-        // Do not compare URL path strings: macOS may spell temporary paths
-        // as /var or /private/var. Walk only trusted relative components,
-        // checking ownership and rejecting symlinks at every level.
+    private func withCaptureParent<T>(_ item: Capture, _ action: (Int32, String) throws -> T) throws -> T {
+        // Walk trusted relative components, rejecting symlinks and foreign owners.
         let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW
         let rootFD = try checkedDirectory(Darwin.open(root.path, flags))
         defer { Darwin.close(rootFD) }
-        let fd: Int32
         if let hash = item.scopeID {
             guard hash.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
                   validSlot(item.slot) else { throw CocoaError(.fileReadNoPermission) }
@@ -91,19 +94,51 @@ struct CaptureStore {
             defer { Darwin.close(projectsFD) }
             let scopeFD = try checkedDirectory(openat(projectsFD, hash, flags))
             defer { Darwin.close(scopeFD) }
-            fd = openat(scopeFD, item.slot + ".log", O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
-        } else {
-            fd = openat(rootFD, "dt-copy.log", O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+            return try action(scopeFD, item.slot + ".log")
         }
-        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        var info = stat()
-        guard fstat(fd, &info) == 0, info.st_uid == getuid(),
-              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
-            Darwin.close(fd)
-            throw CocoaError(.fileReadNoPermission)
-        }
-        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        guard item.slot == "default" else { throw CocoaError(.fileReadNoPermission) }
+        return try action(rootFD, "dt-copy.log")
     }
+
+    func openCapture(_ item: Capture) throws -> FileHandle {
+        try withCaptureParent(item) { parent, name in
+            let fd = openat(parent, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+            guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_uid == getuid(),
+                  (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
+                Darwin.close(fd)
+                throw CocoaError(.fileReadNoPermission)
+            }
+            return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        }
+    }
+
+    func delete(_ item: Capture) throws {
+        try withCaptureParent(item) { parent, name in
+            var info = stat()
+            guard fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            guard info.st_uid == getuid(),
+                  (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
+                throw CocoaError(.fileWriteNoPermission)
+            }
+            // Refuse to delete a slot that has been replaced since the catalog was loaded.
+            guard info.st_dev == item.device, info.st_ino == item.inode,
+                  Int64(info.st_size) == item.bytes,
+                  Double(info.st_mtimespec.tv_sec) == item.modified.timeIntervalSince1970,
+                  info.st_mtimespec.tv_nsec == item.modifiedNanoseconds else {
+                throw NSError(domain: "DTClipboard", code: 1, userInfo: [
+                    NSLocalizedDescriptionKey: "This capture changed. Refresh and select it again."
+                ])
+            }
+            guard unlinkat(parent, name, 0) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        }
+    }
+
     func preview(_ item: Capture) throws -> String {
         let file = try openCapture(item)
         defer { try? file.close() }
@@ -210,6 +245,9 @@ struct ClipboardBrowser: View {
                                     .font(.caption).foregroundColor(.secondary)
                             }
                             Spacer()
+                            Button { confirmDelete(item) } label: {
+                                Label("Delete", systemImage: "trash")
+                            }.help("Delete this saved capture")
                             Button { copy(item) } label: {
                                 Label("Copy", systemImage: "doc.on.doc")
                             }.keyboardShortcut("c", modifiers: [.command, .shift])
@@ -298,6 +336,25 @@ struct ClipboardBrowser: View {
         guard let item = current else { preview = ""; return }
         do { preview = try store.preview(item) }
         catch { preview = "Capture unavailable. Refresh to reload."; status = error.localizedDescription }
+    }
+    func confirmDelete(_ item: Capture) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Delete " + item.name + " / " + item.slot + "?"
+        alert.informativeText = "This permanently removes the saved DT capture. Your macOS clipboard and other captures will not change."
+        alert.addButton(withTitle: "Cancel")
+        let deleteButton = alert.addButton(withTitle: "Delete")
+        deleteButton.hasDestructiveAction = true
+        deleteButton.keyEquivalent = ""
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        do {
+            try store.delete(item)
+            refresh()
+        } catch {
+            let failure = NSAlert(error: error)
+            failure.runModal()
+            refresh()
+        }
     }
     func copy(_ item: Capture) {
         do { try store.copy(item); status = "Copied " + item.name + " / " + item.slot + " to clipboard." }

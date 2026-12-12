@@ -419,3 +419,5 @@ MIT — see `LICENSE`.
 2026-12-12 — Group GUI captures by project, emphasize slot names, widen the preview, and use validated directory-relative file access to avoid macOS temporary-path spelling mismatches. Existing captures and permissions are preserved.
 
 2026-12-12 — The terminal clipboard browser refreshes and repeats its menu after each selection; press q or Enter to quit. `--browser` is accepted as an alias for `--browse`.
+
+2026-12-12 — GUI Delete removes one selected saved capture after confirmation, including legacy captures. The browser refreshes after deletion; the system clipboard is not changed. If the capture changed since loading the catalog, deletion is refused until refreshed.
