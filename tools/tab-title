@@ -1,25 +1,29 @@
 #!/usr/bin/env bash
-# VERSION: 0.1.0
+# VERSION: 0.2.0
 # SUMMARY: Automatically label macOS Terminal tabs by Git project.
 # TAGS: shell, env
 # ALIASES: tt
 # SYNOPSIS: dt tt install [--yes]
 #   dt tt uninstall [--yes]
 #   dt tt status
-#   dt tt set "🟢 Project name"
+#   dt tt color [green|yellow|purple|blue|red|orange|brown|black|white]
+#   dt tt list
+#   dt tt set "Project name"
 #   dt tt reset
 #   dt tt resolve
-# SAFETY: confirm shell integration changes; set/reset affect only the current repository's local label.
+# SAFETY: confirm shell integration changes; color/set/reset affect only the current repository's local label.
 # DESCRIPTION:
 #   Zsh integration updates the tab title at each prompt in Apple Terminal.
-#   Git worktree roots get a stable colored emoji and their directory name.
+#   Git worktrees get the first unused nonwhite color; white is the overflow default.
+#   Choose or reuse any color with color; list shows all saved assignments.
 #   Set a custom title inside each repository; outside Git use the current directory name.
 #   Titles are local to each checkout and machine, never written into repositories.
 #   No background color changes, administrator permissions, or Homebrew.
-# DEPS: Bash 3.2+, Zsh, Git, shasum, cksum, awk, tr
+# DEPS: Bash 3.2+, Zsh, Git, shasum, awk, tr
 ### END HELP
 
 # Change History: 2026-12-12 — Add project tab titles, local overrides and reversible Zsh integration.
+# 2026-12-12 — Central registry, interactive color picker, first-free nonwhite assignment and white overflow; migrate old local titles.
 set -euo pipefail
 umask 077
 dir="$HOME/.dt/tab-title"
@@ -30,128 +34,169 @@ end='# dt:tab-title end'
 fail() { printf '%s\n' "$*" >&2; exit 2; }
 clean() { LC_ALL=C tr -d '\000-\037\177'; }
 root() { command git rev-parse --show-toplevel 2>/dev/null; }
-project_file() {
-  local key
-  key=$(printf '%s' "$1" | shasum -a 256)
-  printf '%s/titles/%s\n' "$dir" "${key%% *}"
+registry="$dir/colors.tsv"
+color_names=(green yellow purple blue red orange brown black white)
+color_icons=(🟢 🟡 🟣 🔵 🔴 🟠 🟤 ⚫ ⚪)
+
+project_key() {
+  local hash
+  hash=$(printf '%s' "$1" | shasum -a 256)
+  printf '%s\n' "${hash%% *}"
 }
-resolve() {
-  local project name file hash
-  local -a colors=(🟢 🟡 🟣 🔵 🔴 🟠 🟤 ⚪)
-  if project=$(root); then
-    file=$(project_file "$project")
-    if [[ -s "$file" ]]; then
-      clean < "$file"
-      printf '\n'
+icon_for() {
+  local i
+  for i in "${!color_names[@]}"; do
+    if [[ ${color_names[i]} == "$1" ]]; then
+      printf '%s' "${color_icons[i]}"
+      return 0
+    fi
+  done
+  return 1
+}
+row_for() {
+  [[ -f "$registry" ]] || return 0
+  awk -F '\t' -v k="$1" '$1==k {print; exit}' "$registry"
+}
+next_color() {
+  local color
+  for color in "${color_names[@]}"; do
+    [[ $color != white ]] || break
+    if [[ ! -f "$registry" ]] || ! awk -F '\t' -v c="$color" '$2==c && $1 !~ /^#/ {found=1} END {exit !found}' "$registry"; then
+      printf '%s\n' "$color"
       return
     fi
-    name=${project##*/}
-    hash=$(printf '%s' "$name" | cksum)
-    printf '%s %s\n' "${colors[$(( ${hash%% *} % ${#colors[@]} ))]}" "$(printf '%s' "$name" | clean)"
+  done
+  printf 'white\n'
+}
+# Serialize read-modify-write operations across terminal tabs. Readers always see
+# a complete file via atomic rename. Never overwrite a live lock on timeout.
+with_registry_lock() (
+  mkdir -p "$dir"
+  local i
+  for ((i=0; i<50; i++)); do
+    if mkdir "$dir/.colors-lock" 2>/dev/null; then
+      trap 'rmdir "$dir/.colors-lock" 2>/dev/null || true' EXIT
+      trap 'exit 1' HUP INT TERM
+      "$@"
+      exit $?
+    fi
+    sleep 0.05
+  done
+  fail 'Color registry is locked; retry. Remove ~/.dt/tab-title/.colors-lock only if no writer is running.'
+)
+write_row() {
+  local key="$1" color="$2" name="$3" project="$4" temp
+  temp=$(mktemp "$dir/.colors.XXXXXX")
+  if [[ -f "$registry" ]]; then
+    awk -F '\t' -v k="$key" '$1!=k' "$registry" > "$temp"
+  else
+    printf '# Change History: 2026-12-12 — Created local project color registry.\n# key\tcolor\tname\tproject\n' > "$temp"
+  fi
+  printf '%s\t%s\t%s\t%s\n' "$key" "$color" "$name" "$project" >> "$temp"
+  mv -f "$temp" "$registry"
+}
+# Recognize the original pre-registry format (a known icon followed by a space).
+# Outputs via Bash dynamic scope: name and color in the calling function.
+split_legacy_label() {
+  local i
+  for i in "${!color_icons[@]}"; do
+    if [[ $name == "${color_icons[i]} "* ]]; then
+      color=${color_names[i]}
+      name=${name#* }
+      return
+    fi
+  done
+}
+ensure_row() {
+  local project="$1" key="$2" row name color legacy
+  row=$(row_for "$key")
+  [[ -z $row ]] || return 0
+  name=$(printf '%s' "${project##*/}" | clean)
+  color=$(next_color)
+  legacy="$dir/titles/$key"
+  if [[ -s "$legacy" ]]; then
+    name=$(clean < "$legacy")
+    split_legacy_label
+  fi
+  [[ -n $name ]] || name=Project
+  write_row "$key" "$color" "$name" "$(printf '%s' "$project" | clean)"
+}
+resolve() {
+  local project key row color name location ignored
+  if project=$(root); then
+    key=$(project_key "$project")
+    row=$(row_for "$key")
+    if [[ -z $row ]]; then
+      with_registry_lock ensure_row "$project" "$key"
+      row=$(row_for "$key")
+    fi
+    IFS=$'\t' read -r ignored color name location <<< "$row"
+    printf '%s %s\n' "$(icon_for "$color")" "$(printf '%s' "$name" | clean)"
   else
     name=${PWD##*/}
     [[ "$PWD" != "$HOME" ]] || name='~'
     printf '%s\n' "$(printf '%s' "${name:-/}" | clean)"
   fi
 }
-confirm() {
-  [[ $# -le 1 ]] || fail 'Expected only --yes.'
-  if [[ $# -eq 1 ]]; then
-    [[ $1 == --yes ]] || fail 'Expected --yes.'
-    return
-  fi
-  [[ -t 0 ]] || fail 'Use --yes for non-interactive shell integration changes.'
-  local reply
-  printf 'Modify the dt-owned tab-title integration in %s? [y/N] ' "$rc"
-  read -r reply || exit 1
-  [[ $reply == [yY] ]] || exit 1
-}
-marker_state() {
-  [[ -f "$rc" ]] || { printf 'absent\n'; return; }
-  awk -v s="$start" -v e="$end" '
-    $0==s { if (inside || seen) bad=1; inside=1; seen=1 }
-    $0==e { if (!inside) bad=1; inside=0 }
-    END { if (inside || bad) print "invalid"; else if (seen) print "present"; else print "absent" }
-  ' "$rc"
-}
-install() {
-  confirm "$@"
-  local state temp
-  state=$(marker_state)
-  [[ $state != invalid ]] || fail 'Malformed dt tab-title markers; inspect .zshrc first.'
-  mkdir -p "$dir/titles"
-  temp=$(mktemp "$dir/tool.XXXXXX")
-  cp "$0" "$temp"
-  chmod 700 "$temp"
-  mv -f "$temp" "$dir/tool"
-  temp=$(mktemp "$dir/hook.XXXXXX")
-  cat > "$temp" <<'ZSH'
-# dt tab-title — owned by dt.
-# Only write tab titles in local interactive Apple Terminal sessions.
-if [[ -o interactive && ${TERM_PROGRAM:-} == Apple_Terminal && -z ${SSH_CONNECTION:-} && -z ${TMUX:-} && -z ${STY:-} && -t 1 ]]; then
-  _dt_tab_title_precmd() {
-    local label
-    if [[ ! -x "$HOME/.dt/tab-title/tool" ]]; then
-      printf '\033]1;\007'
-      add-zsh-hook -d precmd _dt_tab_title_precmd
-      return 0
+list_colors() {
+  local current="${1:-}" i color projects
+  for i in "${!color_names[@]}"; do
+    color=${color_names[i]}
+    projects=''
+    if [[ -f "$registry" ]]; then
+      projects=$(awk -F '\t' -v c="$color" '$2==c && $1 !~ /^#/ {printf "%s%s", sep, $3; sep=", "}' "$registry" | clean)
     fi
-    label=$(command bash "$HOME/.dt/tab-title/tool" resolve 2>/dev/null) || return 0
-    printf '\033]1;%s\007' "$label"
-    return 0
-  }
-  autoload -Uz add-zsh-hook
-  add-zsh-hook -d precmd _dt_tab_title_precmd
-  add-zsh-hook precmd _dt_tab_title_precmd
-fi
-ZSH
-  mv -f "$temp" "$dir/hook.zsh"
-  if [[ $state == absent ]]; then
-    printf '\n%s\n%s\n%s\n' "$start" '[[ ! -r "$HOME/.dt/tab-title/hook.zsh" ]] || source "$HOME/.dt/tab-title/hook.zsh"' "$end" >> "$rc"
-  fi
-  printf 'Installed. Open a new Terminal tab or run: source "%s"\n' "$rc"
+    printf '%d. %s %-7s %s%s\n' "$((i+1))" "${color_icons[i]}" "$color" "${projects:-Available}" "$([[ $color == "$current" ]] && printf ' (current)' || true)"
+  done
 }
-uninstall() {
-  confirm "$@"
-  local state temp
-  state=$(marker_state)
-  [[ $state != invalid ]] || fail 'Malformed dt tab-title markers; inspect .zshrc first.'
-  if [[ $state == present ]]; then
-    temp=$(mktemp)
-    awk -v s="$start" -v e="$end" '
-      $0==s { inside=1; next } $0==e { inside=0; next } !inside { print }
-    ' "$rc" > "$temp"
-    # Preserve the existing rc file mode and any symlink.
-    cat "$temp" > "$rc"
-    rm -f "$temp"
-  fi
-  rm -f "$dir/tool" "$dir/hook.zsh"
-  printf 'Uninstalled; saved titles preserved. Restart Terminal sessions to fully reset titles.\n'
-}
-case "${1:-help}" in
-  install) shift; install "$@" ;;
-  uninstall) shift; uninstall "$@" ;;
-  resolve) [[ $# -eq 1 ]] || fail 'Usage: dt tt resolve'; resolve ;;
-  status)
-    [[ $# -eq 1 ]] || fail 'Usage: dt tt status'
-    printf 'Integration: %s\n' "$(marker_state)"
-    printf 'Current tab title: %s\n' "$(resolve)"
+change_project() {
+  local project="$1" key="$2" action="$3" value="${4:-}" row color name location ignored
+  ensure_row "$project" "$key"
+  row=$(row_for "$key")
+  IFS=$'\t' read -r ignored color name location <<< "$row"
+  case "$action" in
+    color) color=$value ;;
+    list)
+    [[ $# -eq 1 ]] || fail 'Usage: dt tt list'
+    list_colors
+    ;;
+  color)
+    [[ $# -le 2 ]] || fail 'Usage: dt tt color [name]'
+    project=$(root) || fail 'Run inside a Git repository.'
+    key=$(project_key "$project")
+    if [[ $# -eq 1 ]]; then
+      [[ -t 0 ]] || fail 'Use dt tt color NAME in non-interactive mode.'
+      with_registry_lock ensure_row "$project" "$key"
+      row=$(row_for "$key")
+      IFS=$'\t' read -r ignored current name location <<< "$row"
+      list_colors "$current"
+      printf 'Choose color [1-9, Enter to cancel]: '
+      read -r choice || exit 0
+      [[ -n $choice ]] || exit 0
+      case "$choice" in
+        [1-9]) choice=${color_names[$((choice-1))]} ;;
+        *) fail 'Choose a number from 1 to 9.' ;;
+      esac
+    else
+      choice=$2
+      icon_for "$choice" >/dev/null || fail 'Unknown color; run dt tt list.'
+    fi
+    with_registry_lock change_project "$project" "$key" color "$choice"
+    printf 'Saved: %s\n' "$(resolve)"
     ;;
   set)
-    [[ $# -eq 2 && -n $2 ]] || fail 'Usage: dt tt set "🟢 Project name"'
+    [[ $# -eq 2 && -n $2 ]] || fail 'Usage: dt tt set "Project name"'
     [[ $2 == "$(printf '%s' "$2" | clean)" ]] || fail 'Title must not contain control characters.'
     project=$(root) || fail 'Run inside a Git repository.'
-    mkdir -p "$dir/titles"
-    file=$(project_file "$project")
-    temp=$(mktemp "$dir/titles/.title.XXXXXX")
-    printf '%s' "$2" > "$temp"
-    mv -f "$temp" "$file"
-    printf 'Saved: %s\n' "$2"
+    key=$(project_key "$project")
+    with_registry_lock change_project "$project" "$key" set "$2"
+    printf 'Saved: %s\n' "$(resolve)"
     ;;
   reset)
     [[ $# -eq 1 ]] || fail 'Usage: dt tt reset'
     project=$(root) || fail 'Run inside a Git repository.'
-    rm -f "$(project_file "$project")"
+    key=$(project_key "$project")
+    with_registry_lock change_project "$project" "$key" reset
     printf 'Restored automatic title: %s\n' "$(resolve)"
     ;;
   help|-h|--help)
