@@ -85,3 +85,5 @@
 - Improved the clipboard GUI with project sections, capture counts, slot-first rows, compact copy icons and a larger preview. Replaced string-based path authorization with owner-checked directory-relative opens; clear stale preview errors when selection changes.
 
 - Fixed terminal clipboard browser EXIT-trap cleanup after selection; keep temporary snapshots in a dedicated subshell and test success/failure cleanup. Display legacy slot as default.
+
+- Clarified clipboard browser visual hierarchy: 20-point bold project headers, indented 14-point slot rows, clear section spacing and a restrained selection highlight instead of the gray native sidebar. No capture or storage behavior changed.

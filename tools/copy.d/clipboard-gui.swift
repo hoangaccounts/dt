@@ -1,3 +1,4 @@
+// Change History: 2026-12-12 — Replace muted native sidebar sections with prominent project headings and simple indented rows.
 // Change History: 2026-12-12 — Group captures by project, improve slot hierarchy, and open files relative to validated directory descriptors.
 // Change History: 2026-12-12 — Native macOS cross-project clipboard browser.
 // No server, no network, no third-party dependencies.
@@ -172,23 +173,31 @@ struct ClipboardBrowser: View {
                             .font(.callout).foregroundColor(.secondary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        List(selection: $selected) {
-                            ForEach(groups) { group in
-                                Section {
-                                    ForEach(group.items) { item in
-                                        captureRow(item).tag(item.id)
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 20) {
+                                ForEach(groups) { group in
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                            Text(group.id == "legacy" ? "Legacy" : group.title)
+                                                .font(.system(size: 20, weight: .bold))
+                                                .foregroundColor(.primary)
+                                                .lineLimit(2)
+                                            Spacer(minLength: 4)
+                                            Text(String(group.items.count))
+                                                .font(.caption)
+                                                .foregroundColor(.secondary)
+                                        }
+                                        .help(group.project)
+                                        Divider()
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            ForEach(group.items) { item in
+                                                captureRow(item)
+                                            }
+                                        }.padding(.leading, 8)
                                     }
-                                } header: {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: group.id == "legacy" ? "archivebox" : "folder")
-                                        Text(group.title).font(.headline).lineLimit(1)
-                                        Spacer()
-                                        Text(String(group.items.count)).font(.caption).monospacedDigit()
-                                    }
-                                    .help(group.project)
                                 }
-                            }
-                        }.listStyle(.sidebar)
+                            }.padding(.vertical, 8).padding(.trailing, 4)
+                        }
                     }
                 }.padding(12).frame(minWidth: 240, idealWidth: 300, maxWidth: 380)
                 VStack(alignment: .leading, spacing: 10) {
@@ -234,23 +243,49 @@ struct ClipboardBrowser: View {
         }
     }
     private func captureRow(_ item: Capture) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "doc.text").foregroundColor(.secondary)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.slot).font(.body.weight(.medium)).lineLimit(1)
-                HStack(spacing: 4) {
-                    Text(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))
-                    Text("·")
-                    Text(item.modified, style: .relative)
-                }.font(.caption).foregroundColor(.secondary).lineLimit(1)
+        HStack(spacing: 4) {
+            Button {
+                selected = item.id
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.text")
+                        .foregroundColor(.secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.slot)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.primary)
+                            .lineLimit(1)
+                        HStack(spacing: 4) {
+                            Text(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))
+                            Text("·")
+                            Text(item.modified, style: .relative)
+                        }
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .padding(.vertical, 7)
             }
-            Spacer(minLength: 4)
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected == item.id ? .isSelected : [])
             Button { copy(item) } label: {
                 Image(systemName: "doc.on.doc")
-            }.buttonStyle(.borderless)
-                .help("Copy " + item.slot)
-                .accessibilityLabel("Copy " + item.slot)
-        }.padding(.vertical, 5)
+                    .foregroundColor(.secondary)
+                    .padding(7)
+            }
+            .buttonStyle(.borderless)
+            .help("Copy " + item.slot)
+            .accessibilityLabel("Copy " + item.slot)
+        }
+        .padding(.horizontal, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 7)
+                .fill(selected == item.id ? Color.accentColor.opacity(0.12) : Color.clear)
+        )
     }
     func refresh() {
         status = ""
