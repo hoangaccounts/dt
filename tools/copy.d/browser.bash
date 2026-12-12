@@ -1,3 +1,4 @@
+# Change History: 2026-12-12 — Align global catalog columns and show local modification timestamps and bounded one-line previews.
 # Change History: 2026-12-12 — Repeat terminal selection until explicit exit; refresh catalog between selections.
 # Change History: 2026-12-12 — Keep interactive cleanup in a subshell; correct legacy label and support empty catalogs under Bash 3.2.
 # Change History: 2026-12-12 — Cross-project terminal listing and interactive copy.
@@ -32,17 +33,88 @@ collect_captures() {
   fi
 }
 
+# Table cells use printable ASCII so escape sequences, tabs and wide characters
+# cannot change the terminal layout. The full saved file is never modified.
+catalog_text() {
+  LC_ALL=C tr '\r\n\t' '   ' | LC_ALL=C tr -c '[:print:]' '?'
+}
+
+clip_cell() {
+  local value="$1" limit="$2"
+  if (( ${#value} > limit )); then
+    printf '%s...' "${value:0:$((limit-3))}"
+  else
+    printf '%s' "$value"
+  fi
+}
+
+capture_timestamp() {
+  local stamp
+  if stamp="$(stat -f '%Sm' -t '%Y-%m-%d %H:%M' "$1" 2>/dev/null)"; then
+    printf '%s' "$stamp"
+  elif stamp="$(stat -c '%y' "$1" 2>/dev/null)"; then
+    printf '%s' "${stamp:0:16}"
+  else
+    printf '%s' '-'
+  fi
+}
+
 show_captures() {
-  local i name size
+  local i name size project stamp snippet file
+  local pw=7 sw=4 bw=5 nw=3 vw=40 cols=0
+  local LC_ALL=C
+  local -a projects slots sizes
   if [[ -z "${capture_paths[0]:-}" ]]; then
     printf 'No saved captures.\n'
     return 0
   fi
+  # Fit the actual labels, capped to keep long paths and slot names manageable.
   for i in "${!capture_paths[@]}"; do
-    name="${capture_paths[$i]##*/}"
-    size="$(wc -c < "${capture_paths[$i]}" | tr -d '[:space:]')"
-    if [[ "${capture_paths[$i]}" == "$root/dt-copy.log" ]]; then name="default.log"; fi
-    printf '%3d  %s / %s  (%s bytes)\n' "$((i+1))" "${capture_labels[$i]}" "${name%.log}" "$size"
+    file="${capture_paths[$i]}"
+    project="$(printf '%s' "${capture_labels[$i]}" | catalog_text)"
+    name="${file##*/}"
+    if [[ "$file" == "$root/dt-copy.log" ]]; then name="default.log"; fi
+    name="${name%.log}"
+    size="$(wc -c < "$file" | tr -d '[:space:]')" || size='-'
+    projects[$i]="$project"
+    slots[$i]="$name"
+    sizes[$i]="$size"
+    (( ${#project} <= pw )) || pw="${#project}"
+    (( ${#name} <= sw )) || sw="${#name}"
+    (( ${#size} <= bw )) || bw="${#size}"
+  done
+  (( pw <= 32 )) || pw=32
+  (( sw <= 18 )) || sw=18
+  local count="${#capture_paths[@]}"
+  (( ${#count} <= nw )) || nw="${#count}"
+  if [[ -t 1 ]]; then
+    cols="$(tput cols 2>/dev/null)" || cols=0
+  fi
+  if [[ "$cols" =~ ^[0-9]{1,5}$ ]] && (( cols > 0 )); then
+    # Five two-space separators. Preserve timestamp and byte count.
+    while (( nw+pw+sw+16+bw+10+12 > cols && pw > 10 )); do pw=$((pw-1)); done
+    while (( nw+pw+sw+16+bw+10+12 > cols && sw > 7 )); do sw=$((sw-1)); done
+    local available=$((cols-nw-pw-sw-16-bw-10))
+    if (( available < vw )); then vw="$available"; fi
+    (( vw >= 7 )) || vw=7
+  fi
+  local format='%*s  %-*s  %-*s  %-16s  %*s  %s\n'
+  printf "$format" "$nw" '#' "$pw" 'PROJECT' "$sw" 'SLOT' 'UPDATED (LOCAL)' "$bw" 'BYTES' 'PREVIEW'
+  for i in "${!capture_paths[@]}"; do
+    file="${capture_paths[$i]}"
+    project="${projects[$i]}"
+    if (( ${#project} > pw )); then
+      project="...${project:$(( ${#project}-pw+3 ))}"
+    fi
+    name="$(clip_cell "${slots[$i]}" "$sw")"
+    stamp="$(capture_timestamp "$file")"
+    # Read only one byte beyond the preview limit; flatten multiline output.
+    if snippet="$(head -c "$((vw+1))" "$file" | catalog_text)"; then
+      snippet="$(clip_cell "$snippet" "$vw")"
+    else
+      snippet='[unavailable]'
+    fi
+    printf "$format" "$nw" "$((i+1))" "$pw" "$project" "$sw" "$name" "$stamp" "$bw" "${sizes[$i]}" "$snippet"
   done
 }
 

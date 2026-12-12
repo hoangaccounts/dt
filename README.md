@@ -421,3 +421,5 @@ MIT — see `LICENSE`.
 2026-12-12 — The terminal clipboard browser refreshes and repeats its menu after each selection; press q or Enter to quit. `--browser` is accepted as an alias for `--browse`.
 
 2026-12-12 — GUI Delete removes one selected saved capture after confirmation, including legacy captures. The browser refreshes after deletion; the system clipboard is not changed. If the capture changed since loading the catalog, deletion is refused until refreshed.
+
+2026-12-12 — Cross-project terminal catalogs display aligned project, slot, local last-modified timestamp, byte count and up to 40 characters of single-line preview (shorter in narrow terminals). Preview sanitization affects display only; selecting a capture still copies the full saved output.

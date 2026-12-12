@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-12 — Test aligned catalog timestamps, bounded previews and safe control-character rendering.
 # Change History: 2026-12-12 — Test repeated menu selection, invalid input, quit and cleanup.
 # Change History: 2026-12-12 — Exercise terminal browser copy and cleanup, including clipboard failure.
 # Change History: 2026-12-12 — Cross-project catalog and backward compatibility regression coverage.
@@ -200,8 +201,8 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   printf external > "$MOCK_CLIPBOARD"
   run "$DT_BIN" cb --all
   [ "$status" -eq 0 ]
-  [[ "$output" == *"project-a / build"* ]]
-  [[ "$output" == *"project-b / tests"* ]]
+  [[ "$output" == *"project-a"*"build"* ]]
+  [[ "$output" == *"project-b"*"tests"* ]]
   [ "$(cat "$MOCK_CLIPBOARD")" = external ]
 }
 
@@ -214,11 +215,11 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   run "$DT_BIN" cb --all
   [ "$status" -eq 0 ]
   [[ "$output" == *"Unknown project ("* ]]
-  [[ "$output" == *"/ build"* ]]
+  [[ "$output" == *"build"* ]]
   cd "$TMPDIR/project-a"
   run "$DT_BIN" cb --all
   [ "$status" -eq 0 ]
-  [[ "$output" == *"project-a / build"* ]]
+  [[ "$output" == *"project-a"*"build"* ]]
 }
 
 @test "legacy unscoped capture is visible in the global catalog" {
@@ -236,7 +237,7 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   ln -s "$log" "$(dirname "$log")/unsafe.log"
   run "$DT_BIN" cb --all
   [ "$status" -eq 0 ]
-  [[ "$output" != *"/ unsafe"* ]]
+  [[ "$output" != *"unsafe"* ]]
 }
 
 @test "terminal browser selection copies and cleans up without an EXIT trap error" {
@@ -281,4 +282,20 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | grep -c 'Copy failed. Select another capture')" -eq 2 ]
   [ -z "$(find "$TMPDIR/dt-copy-$UID" -name '.browse.*' -print)" ]
+}
+
+@test "global catalog shows timestamps and single-line bounded previews without copying" {
+  capture 'Hello Hoang' build
+  capture '01234567890123456789012345678901234567890123456789' tests
+  printf 'line one\nline two\t\033[31m' | "$DT_BIN" copy controls
+  printf external > "$MOCK_CLIPBOARD"
+  run "$DT_BIN" cb --all
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"PROJECT"* && "$output" == *"UPDATED (LOCAL)"* && "$output" == *"PREVIEW"* ]]
+  [[ "$output" == *"Hello Hoang"* ]]
+  [[ "$output" == *"0123456789012345678901234567890123456..."* ]]
+  [[ "$output" == *"line one line two ?[31m"* ]]
+  [[ "$output" != *$'\033'* ]]
+  printf '%s\n' "$output" | grep -E '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}'
+  [ "$(cat "$MOCK_CLIPBOARD")" = external ]
 }

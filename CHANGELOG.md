@@ -91,3 +91,5 @@
 - Keep terminal clipboard browsing active after copy or invalid input, refresh the menu between selections, and exit on q, Enter or EOF. Accept --browser as an alias for --browse; add repeated-selection regression tests.
 
 - Added confirmed per-capture deletion in the native clipboard browser. Validate owner, file type and captured file identity before deleting; refresh the catalog without touching the macOS clipboard.
+
+- Format terminal clipboard catalogs as aligned columns, with local modification timestamps, byte sizes and bounded sanitized previews. Preserve full output on copy and fit narrower terminals where practical.
