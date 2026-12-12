@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-12 — Verify three-line tail and compact redirected output.
 # Change History: 2026-12-12 — Verify noninteractive previews stay plain; correct last-line assertion.
 # Change History: 2026-12-12 — Deduplicate malformed test blocks and verify last-line preview and combined status.
 # Change History: 2026-12-12 — Verify project listing line and byte counts, including empty and unterminated captures.
@@ -321,12 +322,12 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   printf '%s\n' "$output" | awk 'length($0)>80 {exit 1}'
 }
 
-@test "large captures show last line and exact hidden line count" {
+@test "large captures show last three lines and exact hidden line count" {
   seq 1 12 > "$TMPDIR/input"
   run bash -c '"$DT_BIN" c build < "$TMPDIR/input"'
   [ "$status" -eq 0 ]
-  [[ "$output" == $'12\n'* ]]
-  [[ "$output" == *"11 hidden"* ]]
+  [[ "$output" == 
+  [[ "$output" == *"9 hidden"* ]]
   [[ "$output" == *"12 total lines"* ]]
   [[ "$output" == *"Copied to clipboard"* ]]
   cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
@@ -334,7 +335,79 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   cmp "$TMPDIR/input" "$TMPDIR/saved"
   run "$DT_BIN" v build
   [ "$status" -eq 0 ]
-  [[ "$output" == *"11 hidden"* ]]
+  [[ "$output" == *"9 hidden"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+}
+
+@test "long single line preview is capped without altering copied bytes" {
+  awk 'BEGIN {for (i=0; i<1000; i++) printf "x"}' > "$TMPDIR/input"
+  run bash -c '"$DT_BIN" c build < "$TMPDIR/input"'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | head -n 1 | wc -c | tr -d '[:space:]')" -eq 201 ]
+  [[ "$output" == *"preview clipped"* ]]
+  [[ "$output" == *"1 total line"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+}
+
+@test "empty input and clipboard failure report accurately" {
+  run bash -c '"$DT_BIN" c < /dev/null'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(empty capture)"* ]]
+  [[ "$output" == *"0 total lines"* ]]
+  export MOCK_FAIL=1
+  run bash -c 'printf failure | "$DT_BIN" c build'
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"Copied to clipboard"* ]]
+  run "$DT_BIN" cb build
+  [ "$status" -eq 0 ]
+  [ "$output" = failure ]
+}
+
+@test "project catalog counts logical lines and bytes including empty captures" {
+  printf 'one\ntwo\nlast' | "$DT_BIN" c build
+  "$DT_BIN" c empty < /dev/null
+  printf 'one\n' | "$DT_BIN" c default
+  printf external > "$MOCK_CLIPBOARD"
+  run "$DT_BIN" cb
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -E '^SLOT[[:space:]]+LINES[[:space:]]+BYTES$'
+  printf '%s\n' "$output" | grep -E '^build[[:space:]]+3[[:space:]]+12$'
+  printf '%s\n' "$output" | grep -E '^default[[:space:]]+1[[:space:]]+4$'
+  printf '%s\n' "$output" | grep -E '^empty[[:space:]]+0[[:space:]]+0$'
+  [ "$(cat "$MOCK_CLIPBOARD")" = external ]
+}
+
+@test "last nonblank lines are displayed and all redirected status details share one line" {
+  printf 'start\nend\n\n' > "$TMPDIR/input"
+  run bash -c '"$DT_BIN" c build < "$TMPDIR/input"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == 
+  [[ "$output" == *"Copied to clipboard"*"3 total lines"*"1 hidden"* ]]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+  run "$DT_BIN" v build
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+
+@test "redirected capture output remains plain with no terminal decoration" {
+  run bash -c 'printf "one\ntwo\n" | TERM=xterm-256color "$DT_BIN" c build'
+  [ "$status" -eq 0 ]
+  [[ "$output" == 
+  [[ "$output" != *$'\033'* ]]
+  [[ "$output" != *"DT capture"* ]]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+10\n11\n12\n'* ]]
+  [[ "$output" == *"9 hidden"* ]]
+  [[ "$output" == *"12 total lines"* ]]
+  [[ "$output" == *"Copied to clipboard"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+  "$DT_BIN" cb build > "$TMPDIR/saved"
+  cmp "$TMPDIR/input" "$TMPDIR/saved"
+  run "$DT_BIN" v build
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"9 hidden"* ]]
   cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
 }
 
@@ -382,11 +455,11 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   [ "$status" -eq 0 ]
   [[ "$output" == $'end\n'* ]]
   [[ "$output" == *"Copied to clipboard"*"3 total lines"*"2 hidden"* ]]
-  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 2 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
   cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
   run "$DT_BIN" v build
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 2 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
 }
 
 @test "redirected capture output remains plain with no terminal decoration" {
@@ -395,5 +468,260 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   [[ "$output" == $'two\n'* ]]
   [[ "$output" != *$'\033'* ]]
   [[ "$output" != *"DT capture"* ]]
-  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 2 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+start\nend\n'* ]]
+  [[ "$output" == *"Copied to clipboard"*"3 total lines"*"2 hidden"* ]]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+  run "$DT_BIN" v build
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+
+@test "redirected capture output remains plain with no terminal decoration" {
+  run bash -c 'printf "one\ntwo\n" | TERM=xterm-256color "$DT_BIN" c build'
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'two\n'* ]]
+  [[ "$output" != *$'\033'* ]]
+  [[ "$output" != *"DT capture"* ]]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+10\n11\n12\n'* ]]
+  [[ "$output" == *"9 hidden"* ]]
+  [[ "$output" == *"12 total lines"* ]]
+  [[ "$output" == *"Copied to clipboard"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+  "$DT_BIN" cb build > "$TMPDIR/saved"
+  cmp "$TMPDIR/input" "$TMPDIR/saved"
+  run "$DT_BIN" v build
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"9 hidden"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+}
+
+@test "long single line preview is capped without altering copied bytes" {
+  awk 'BEGIN {for (i=0; i<1000; i++) printf "x"}' > "$TMPDIR/input"
+  run bash -c '"$DT_BIN" c build < "$TMPDIR/input"'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | head -n 1 | wc -c | tr -d '[:space:]')" -eq 201 ]
+  [[ "$output" == *"preview clipped"* ]]
+  [[ "$output" == *"1 total line"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+}
+
+@test "empty input and clipboard failure report accurately" {
+  run bash -c '"$DT_BIN" c < /dev/null'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(empty capture)"* ]]
+  [[ "$output" == *"0 total lines"* ]]
+  export MOCK_FAIL=1
+  run bash -c 'printf failure | "$DT_BIN" c build'
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"Copied to clipboard"* ]]
+  run "$DT_BIN" cb build
+  [ "$status" -eq 0 ]
+  [ "$output" = failure ]
+}
+
+@test "project catalog counts logical lines and bytes including empty captures" {
+  printf 'one\ntwo\nlast' | "$DT_BIN" c build
+  "$DT_BIN" c empty < /dev/null
+  printf 'one\n' | "$DT_BIN" c default
+  printf external > "$MOCK_CLIPBOARD"
+  run "$DT_BIN" cb
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -E '^SLOT[[:space:]]+LINES[[:space:]]+BYTES$'
+  printf '%s\n' "$output" | grep -E '^build[[:space:]]+3[[:space:]]+12$'
+  printf '%s\n' "$output" | grep -E '^default[[:space:]]+1[[:space:]]+4$'
+  printf '%s\n' "$output" | grep -E '^empty[[:space:]]+0[[:space:]]+0$'
+  [ "$(cat "$MOCK_CLIPBOARD")" = external ]
+}
+
+@test "last nonblank line is displayed and all status details share one line" {
+  printf 'start\nend\n\n' > "$TMPDIR/input"
+  run bash -c '"$DT_BIN" c build < "$TMPDIR/input"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'end\n'* ]]
+  [[ "$output" == *"Copied to clipboard"*"3 total lines"*"2 hidden"* ]]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+  run "$DT_BIN" v build
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+
+@test "redirected capture output remains plain with no terminal decoration" {
+  run bash -c 'printf "one\ntwo\n" | TERM=xterm-256color "$DT_BIN" c build'
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'two\n'* ]]
+  [[ "$output" != *$'\033'* ]]
+  [[ "$output" != *"DT capture"* ]]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+one\ntwo\n'* ]]
+  [[ "$output" != *$'\033'* ]]
+  [[ "$output" != *"DT capture"* ]]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+10\n11\n12\n'* ]]
+  [[ "$output" == *"9 hidden"* ]]
+  [[ "$output" == *"12 total lines"* ]]
+  [[ "$output" == *"Copied to clipboard"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+  "$DT_BIN" cb build > "$TMPDIR/saved"
+  cmp "$TMPDIR/input" "$TMPDIR/saved"
+  run "$DT_BIN" v build
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"9 hidden"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+}
+
+@test "long single line preview is capped without altering copied bytes" {
+  awk 'BEGIN {for (i=0; i<1000; i++) printf "x"}' > "$TMPDIR/input"
+  run bash -c '"$DT_BIN" c build < "$TMPDIR/input"'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | head -n 1 | wc -c | tr -d '[:space:]')" -eq 201 ]
+  [[ "$output" == *"preview clipped"* ]]
+  [[ "$output" == *"1 total line"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+}
+
+@test "empty input and clipboard failure report accurately" {
+  run bash -c '"$DT_BIN" c < /dev/null'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(empty capture)"* ]]
+  [[ "$output" == *"0 total lines"* ]]
+  export MOCK_FAIL=1
+  run bash -c 'printf failure | "$DT_BIN" c build'
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"Copied to clipboard"* ]]
+  run "$DT_BIN" cb build
+  [ "$status" -eq 0 ]
+  [ "$output" = failure ]
+}
+
+@test "project catalog counts logical lines and bytes including empty captures" {
+  printf 'one\ntwo\nlast' | "$DT_BIN" c build
+  "$DT_BIN" c empty < /dev/null
+  printf 'one\n' | "$DT_BIN" c default
+  printf external > "$MOCK_CLIPBOARD"
+  run "$DT_BIN" cb
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -E '^SLOT[[:space:]]+LINES[[:space:]]+BYTES$'
+  printf '%s\n' "$output" | grep -E '^build[[:space:]]+3[[:space:]]+12$'
+  printf '%s\n' "$output" | grep -E '^default[[:space:]]+1[[:space:]]+4$'
+  printf '%s\n' "$output" | grep -E '^empty[[:space:]]+0[[:space:]]+0$'
+  [ "$(cat "$MOCK_CLIPBOARD")" = external ]
+}
+
+@test "last nonblank line is displayed and all status details share one line" {
+  printf 'start\nend\n\n' > "$TMPDIR/input"
+  run bash -c '"$DT_BIN" c build < "$TMPDIR/input"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'end\n'* ]]
+  [[ "$output" == *"Copied to clipboard"*"3 total lines"*"2 hidden"* ]]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+  run "$DT_BIN" v build
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+
+@test "redirected capture output remains plain with no terminal decoration" {
+  run bash -c 'printf "one\ntwo\n" | TERM=xterm-256color "$DT_BIN" c build'
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'two\n'* ]]
+  [[ "$output" != *$'\033'* ]]
+  [[ "$output" != *"DT capture"* ]]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+start\nend\n'* ]]
+  [[ "$output" == *"Copied to clipboard"*"3 total lines"*"2 hidden"* ]]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+  run "$DT_BIN" v build
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+
+@test "redirected capture output remains plain with no terminal decoration" {
+  run bash -c 'printf "one\ntwo\n" | TERM=xterm-256color "$DT_BIN" c build'
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'two\n'* ]]
+  [[ "$output" != *$'\033'* ]]
+  [[ "$output" != *"DT capture"* ]]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+10\n11\n12\n'* ]]
+  [[ "$output" == *"9 hidden"* ]]
+  [[ "$output" == *"12 total lines"* ]]
+  [[ "$output" == *"Copied to clipboard"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+  "$DT_BIN" cb build > "$TMPDIR/saved"
+  cmp "$TMPDIR/input" "$TMPDIR/saved"
+  run "$DT_BIN" v build
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"9 hidden"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+}
+
+@test "long single line preview is capped without altering copied bytes" {
+  awk 'BEGIN {for (i=0; i<1000; i++) printf "x"}' > "$TMPDIR/input"
+  run bash -c '"$DT_BIN" c build < "$TMPDIR/input"'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | head -n 1 | wc -c | tr -d '[:space:]')" -eq 201 ]
+  [[ "$output" == *"preview clipped"* ]]
+  [[ "$output" == *"1 total line"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+}
+
+@test "empty input and clipboard failure report accurately" {
+  run bash -c '"$DT_BIN" c < /dev/null'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(empty capture)"* ]]
+  [[ "$output" == *"0 total lines"* ]]
+  export MOCK_FAIL=1
+  run bash -c 'printf failure | "$DT_BIN" c build'
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"Copied to clipboard"* ]]
+  run "$DT_BIN" cb build
+  [ "$status" -eq 0 ]
+  [ "$output" = failure ]
+}
+
+@test "project catalog counts logical lines and bytes including empty captures" {
+  printf 'one\ntwo\nlast' | "$DT_BIN" c build
+  "$DT_BIN" c empty < /dev/null
+  printf 'one\n' | "$DT_BIN" c default
+  printf external > "$MOCK_CLIPBOARD"
+  run "$DT_BIN" cb
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -E '^SLOT[[:space:]]+LINES[[:space:]]+BYTES$'
+  printf '%s\n' "$output" | grep -E '^build[[:space:]]+3[[:space:]]+12$'
+  printf '%s\n' "$output" | grep -E '^default[[:space:]]+1[[:space:]]+4$'
+  printf '%s\n' "$output" | grep -E '^empty[[:space:]]+0[[:space:]]+0$'
+  [ "$(cat "$MOCK_CLIPBOARD")" = external ]
+}
+
+@test "last nonblank line is displayed and all status details share one line" {
+  printf 'start\nend\n\n' > "$TMPDIR/input"
+  run bash -c '"$DT_BIN" c build < "$TMPDIR/input"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'end\n'* ]]
+  [[ "$output" == *"Copied to clipboard"*"3 total lines"*"2 hidden"* ]]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+  run "$DT_BIN" v build
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+
+@test "redirected capture output remains plain with no terminal decoration" {
+  run bash -c 'printf "one\ntwo\n" | TERM=xterm-256color "$DT_BIN" c build'
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'two\n'* ]]
+  [[ "$output" != *$'\033'* ]]
+  [[ "$output" != *"DT capture"* ]]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
 }

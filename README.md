@@ -433,3 +433,5 @@ MIT — see `LICENSE`.
 2026-12-12 — Reduce copy and paste console output to a last-line preview and one combined status line.
 
 2026-12-12 — Interactive copy and paste output includes a labeled divider and green/red clipboard status; redirected output remains plain. Set `NO_COLOR=1` to disable terminal colors.
+
+2026-12-12 — Interactive previews show the last three nonblank lines, a Captured/Retrieved header with total lines, omitted-line count, colored clipboard status in the bottom divider, and project/slot below. Each preview line is capped at 200 characters. Redirected output has no terminal decoration.

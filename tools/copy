@@ -7,13 +7,14 @@
 # SYNOPSIS: command 2>&1 | dt copy [slot]
 # DESCRIPTION: Default slot is default. A named slot is optional.
 #   All directories inside a Git worktree share captures; outside Git, use the physical current directory.
-#   Console preview: last nonblank line (up to 200 characters) and one status line.
+#   Console preview: last three nonblank lines (up to 200 characters each) and clipboard status.
 #   Use dt paste [slot] to replay or dt clipboard [slot] for full output.
 #   Bare interactive dt copy shows help.
 # SAFETY: Replaces only the chosen slot. Avoid capturing secrets.
 #   Failed clipboard access leaves the captured output saved for retry.
 # DEPS: Bash 3.2+, macOS pbcopy, Git (optional), shasum or sha256sum, awk, cat, mktemp.
 ### END HELP
+# Change History: 2026-12-12 — Use three-line tail and command-specific preview header.
 # Change History: 2026-12-12 — Last-line preview with combined status.
 # Change History: 2026-12-12 — Capture full stdin without flooding the terminal; report preview and clipboard success.
 # Change History: 2026-12-12 — Add dt c shortcut.
@@ -41,9 +42,9 @@ exec 4< "$capture"
 mv -f "$capture" "$log"
 trap - EXIT
 if ! command -v pbcopy >/dev/null 2>&1 || ! pbcopy <&3; then
-  show_capture_preview "Clipboard copy failed" <&4
+  show_capture_preview "Clipboard copy failed" "Captured" <&4
   exit 1
 fi
 exec 3<&-
-show_capture_preview "Copied to clipboard" <&4
+show_capture_preview "Copied to clipboard" "Captured" <&4
 exec 4<&-

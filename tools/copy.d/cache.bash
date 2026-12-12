@@ -1,3 +1,4 @@
+# Change History: 2026-12-12 — Captured/retrieved headers, three-line tail, hidden count and clipboard closing divider.
 # Change History: 2026-12-12 — Separate interactive output from the command with a labeled divider and colored status.
 # Change History: 2026-12-12 — Show only last nonblank line and a single combined clipboard status.
 # Change History: 2026-12-12 — Display aligned logical line and byte counts for project captures.
@@ -133,11 +134,11 @@ copy_to_clipboard() {
   fi
 }
 
-# Count logical lines and retain only the last nonblank preview.
-# Style interactive terminals only; piped/redirected output remains plain.
+# Count all logical lines; preview only the last three nonblank lines.
 show_capture_preview() {
-  local status="$1" accent="" muted="" reset=""
+  local status="$1" operation="$2" accent="" muted="" reset="" interactive=0
   if [[ -t 1 ]]; then
+    interactive=1
     if [[ -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
       muted=$'\033[2m'
       reset=$'\033[0m'
@@ -147,28 +148,51 @@ show_capture_preview() {
         accent=$'\033[1;31m'
       fi
     fi
-    printf '\n%s── DT capture ──────────────────────────────%s\n' "$muted" "$reset"
   fi
-  DT_PREVIEW_STATUS="$status" DT_PREVIEW_SCOPE="${scope##*/}" DT_PREVIEW_SLOT="$slot" \
-    DT_PREVIEW_ACCENT="$accent" DT_PREVIEW_MUTED="$muted" DT_PREVIEW_RESET="$reset" awk '
+  DT_PREVIEW_STATUS="$status" DT_PREVIEW_OPERATION="$operation" \
+    DT_PREVIEW_SCOPE="${scope##*/}" DT_PREVIEW_SLOT="$slot" \
+    DT_PREVIEW_INTERACTIVE="$interactive" DT_PREVIEW_ACCENT="$accent" \
+    DT_PREVIEW_MUTED="$muted" DT_PREVIEW_RESET="$reset" awk '
     /[^[:space:]]/ {
       line = $0
       gsub(/\t/, " ", line)
       gsub(/[[:cntrl:]]/, "?", line)
-      clipped = length(line) > 200
-      last = clipped ? substr(line, 1, 197) "..." : line
-      found = 1
+      pos = count % 3
+      clipped[pos] = length(line) > 200
+      tail[pos] = clipped[pos] ? substr(line, 1, 197) "..." : line
+      count++
     }
     END {
-      if (found) print last
-      else if (NR == 0) print "(empty capture)"
-      else print "(blank capture)"
+      shown = count < 3 ? count : 3
+      hidden = NR - shown
+      anyclip = 0
+      for (i = count - shown; i < count; i++) {
+        if (clipped[i % 3]) anyclip = 1
+      }
+      status = ENVIRON["DT_PREVIEW_STATUS"]
+      destination = ENVIRON["DT_PREVIEW_SCOPE"] "/" ENVIRON["DT_PREVIEW_SLOT"]
+      accent = ENVIRON["DT_PREVIEW_ACCENT"]
+      muted = ENVIRON["DT_PREVIEW_MUTED"]
       reset = ENVIRON["DT_PREVIEW_RESET"]
-      printf "%s%s%s%s · %s/%s · %d total %s", ENVIRON["DT_PREVIEW_ACCENT"], ENVIRON["DT_PREVIEW_STATUS"], reset, ENVIRON["DT_PREVIEW_MUTED"], ENVIRON["DT_PREVIEW_SCOPE"], ENVIRON["DT_PREVIEW_SLOT"], NR, (NR == 1 ? "line" : "lines")
-      hidden = NR - (found ? 1 : 0)
-      if (hidden > 0) printf " · %d hidden", hidden
-      if (clipped) printf " · preview clipped"
-      printf "%s\n", reset
+      interactive = ENVIRON["DT_PREVIEW_INTERACTIVE"] == "1"
+      if (interactive) {
+        printf "\n%s── %s · %d %s total", muted, ENVIRON["DT_PREVIEW_OPERATION"], NR, (NR == 1 ? "line" : "lines")
+        if (anyclip) printf " · preview clipped"
+        printf " ──────%s\n", reset
+        if (hidden > 0) printf "%s... %d %s hidden%s\n", muted, hidden, (hidden == 1 ? "line" : "lines"), reset
+      }
+      if (shown == 0) print (NR == 0 ? "(empty capture)" : "(blank capture)")
+      for (i = count - shown; i < count; i++) print tail[i % 3]
+      if (interactive) {
+        symbol = status == "Copied to clipboard" ? "✓ " : "✗ "
+        printf "%s── %s%s%s%s%s ──────%s\n", muted, reset, accent, symbol, status, muted, reset
+        printf "%s%s%s\n\n", muted, destination, reset
+      } else {
+        printf "%s · %s · %d total %s", status, destination, NR, (NR == 1 ? "line" : "lines")
+        if (hidden > 0) printf " · %d hidden", hidden
+        if (anyclip) printf " · preview clipped"
+        printf "\n"
+      }
     }
   '
 }
