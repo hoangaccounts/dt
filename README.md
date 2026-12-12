@@ -338,15 +338,19 @@ Saved directories persist across shells and machines (once dt is installed).
 ```bash
 dt tt install --yes
 # Open a new Terminal tab, or source your .zshrc.
-dt tt set '🟢 GoodStocks'   # from the desired Git repository
+dt tt color                 # interactive picker inside a Git repository
+dt tt color green           # direct assignment, even if already used
+dt tt list                  # all colors and assigned projects
+dt tt set 'GoodStocks'      # rename without changing color
 dt tt status
 dt tt reset
 dt tt uninstall --yes
 ```
 
-Works with local interactive Zsh sessions in Apple Terminal; uses OSC 1 to change the tab title only. Each Git worktree root receives a stable colored emoji and its directory name; customize each checkout independently. Other directories use their own names. Configuration is local under `~/.dt/tab-title/`, preserved on uninstall. No Homebrew, background services, administrator permissions or changes to the existing prompt. If Terminal adds extra information to the title, open Terminal > Settings > Profiles > Tab and uncheck “Show other items when there is a custom title.” Install separately from `dt install all`, like the prompt integration. Restart existing sessions after uninstall.
+Works with local interactive Zsh sessions in Apple Terminal; uses OSC 1 to change the tab title only. Each Git worktree root receives the first unused nonwhite circle emoji and its directory name. Eight distinct colors are assigned before white becomes the fallback for all additional repositories. Use `dt tt color` to select any of the nine colors, including colors already in use; `dt tt list` shows all assignments. Use `dt tt set` to rename independently. `dt tt reset` restores the repository name and first available automatic color, excluding its own current assignment. The master registry is `~/.dt/tab-title/colors.tsv` (tab-separated key, color, title, project path); do not edit it while a writer is active. Other directories use their own names. Configuration is local under `~/.dt/tab-title/`, preserved on uninstall. No Homebrew, background services, administrator permissions or changes to the existing prompt. If Terminal adds extra information to the title, open Terminal > Settings > Profiles > Tab and uncheck “Show other items when there is a custom title.” Install separately from `dt install all`, like the prompt integration. Restart existing sessions after uninstall.
 
 Change History: 2026-12-12 — Added automatic Git-project tab titles, local overrides and reversible Zsh setup.
+2026-12-12 — Centralized assignments, added color picker/list, and reserved white for overflow after eight nonwhite colors.
 
 ---
 

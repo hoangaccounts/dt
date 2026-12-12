@@ -60,3 +60,42 @@ setup() {
   run bash "$TOOL" resolve
   [ "$output" = '~' ]
 }
+
+# Change History: 2026-12-12 — Cover registry assignment, overflow and independent names/colors.
+@test "eight unique colors followed by white overflow" {
+  local i
+  for i in {1..10}; do
+    mkdir -p "$BATS_TEST_TMPDIR/project-$i"
+    git init -q "$BATS_TEST_TMPDIR/project-$i"
+    cd "$BATS_TEST_TMPDIR/project-$i"
+    run bash "$TOOL" resolve
+    [ "$status" -eq 0 ]
+    if (( i > 8 )); then
+      [[ "$output" == "⚪ "* ]]
+    else
+      [[ "$output" != "⚪ "* ]]
+    fi
+  done
+  [ "$(awk -F '\t' '$1 !~ /^#/ && $2!="white" {print $2}' "$HOME/.dt/tab-title/colors.tsv" | sort -u | wc -l | tr -d ' ')" -eq 8 ]
+}
+@test "list shows assigned names and manual reuse preserves the title" {
+  run bash "$TOOL" set GoodStocks
+  [ "$status" -eq 0 ]
+  run bash "$TOOL" color purple
+  [ "$status" -eq 0 ]
+  run bash "$TOOL" resolve
+  [ "$output" = '🟣 GoodStocks' ]
+  cd ../other
+  run bash "$TOOL" color purple
+  [ "$status" -eq 0 ]
+  run bash "$TOOL" list
+  [[ "$output" == *'GoodStocks, other'* ]]
+  run bash "$TOOL" set ChaChing
+  [ "$status" -eq 0 ]
+  run bash "$TOOL" resolve
+  [ "$output" = '🟣 ChaChing' ]
+  run bash "$TOOL" color invalid
+  [ "$status" -ne 0 ]
+  run bash "$TOOL" resolve
+  [ "$output" = '🟣 ChaChing' ]
+}
