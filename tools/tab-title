@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# VERSION: 0.1.0
+# SUMMARY: Automatically label macOS Terminal tabs by Git project.
+# TAGS: shell, env
+# ALIASES: tt
+# SYNOPSIS: dt tt install [--yes]
+#   dt tt uninstall [--yes]
+#   dt tt status
+#   dt tt set "🟢 Project name"
+#   dt tt reset
+#   dt tt resolve
+# SAFETY: confirm shell integration changes; set/reset affect only the current repository's local label.
+# DESCRIPTION:
+#   Zsh integration updates the tab title at each prompt in Apple Terminal.
+#   Git worktree roots get a stable colored emoji and their directory name.
+#   Set a custom title inside each repository; outside Git use the current directory name.
+#   Titles are local to each checkout and machine, never written into repositories.
+#   No background color changes, administrator permissions, or Homebrew.
+# DEPS: Bash 3.2+, Zsh, Git, shasum, cksum, awk, tr
+### END HELP
+
+# Change History: 2026-12-12 — Add project tab titles, local overrides and reversible Zsh integration.
+set -euo pipefail
+umask 077
+dir="$HOME/.dt/tab-title"
+rc="${ZDOTDIR:-$HOME}/.zshrc"
+start='# dt:tab-title start'
+end='# dt:tab-title end'
+
+fail() { printf '%s\n' "$*" >&2; exit 2; }
+clean() { LC_ALL=C tr -d '\000-\037\177'; }
+root() { command git rev-parse --show-toplevel 2>/dev/null; }
+project_file() {
+  local key
+  key=$(printf '%s' "$1" | shasum -a 256)
+  printf '%s/titles/%s\n' "$dir" "${key%% *}"
+}
+resolve() {
+  local project name file hash
+  local -a colors=(🟢 🟡 🟣 🔵 🔴 🟠 🟤 ⚪)
+  if project=$(root); then
+    file=$(project_file "$project")
+    if [[ -s "$file" ]]; then
+      clean < "$file"
+      printf '\n'
+      return
+    fi
+    name=${project##*/}
+    hash=$(printf '%s' "$name" | cksum)
+    printf '%s %s\n' "${colors[$(( ${hash%% *} % ${#colors[@]} ))]}" "$(printf '%s' "$name" | clean)"
+  else
+    name=${PWD##*/}
+    [[ "$PWD" != "$HOME" ]] || name='~'
+    printf '%s\n' "$(printf '%s' "${name:-/}" | clean)"
+  fi
+}
+confirm() {
+  [[ $# -le 1 ]] || fail 'Expected only --yes.'
+  if [[ $# -eq 1 ]]; then
+    [[ $1 == --yes ]] || fail 'Expected --yes.'
+    return
+  fi
+  [[ -t 0 ]] || fail 'Use --yes for non-interactive shell integration changes.'
+  local reply
+  printf 'Modify the dt-owned tab-title integration in %s? [y/N] ' "$rc"
+  read -r reply || exit 1
+  [[ $reply == [yY] ]] || exit 1
+}
+marker_state() {
+  [[ -f "$rc" ]] || { printf 'absent\n'; return; }
+  awk -v s="$start" -v e="$end" '
+    $0==s { if (inside || seen) bad=1; inside=1; seen=1 }
+    $0==e { if (!inside) bad=1; inside=0 }
+    END { if (inside || bad) print "invalid"; else if (seen) print "present"; else print "absent" }
+  ' "$rc"
+}
+install() {
+  confirm "$@"
+  local state temp
+  state=$(marker_state)
+  [[ $state != invalid ]] || fail 'Malformed dt tab-title markers; inspect .zshrc first.'
+  mkdir -p "$dir/titles"
+  temp=$(mktemp "$dir/tool.XXXXXX")
+  cp "$0" "$temp"
+  chmod 700 "$temp"
+  mv -f "$temp" "$dir/tool"
+  temp=$(mktemp "$dir/hook.XXXXXX")
+  cat > "$temp" <<'ZSH'
+# dt tab-title — owned by dt.
+# Only write tab titles in local interactive Apple Terminal sessions.
+if [[ -o interactive && ${TERM_PROGRAM:-} == Apple_Terminal && -z ${SSH_CONNECTION:-} && -z ${TMUX:-} && -z ${STY:-} && -t 1 ]]; then
+  _dt_tab_title_precmd() {
+    local label
+    if [[ ! -x "$HOME/.dt/tab-title/tool" ]]; then
+      printf '\033]1;\007'
+      add-zsh-hook -d precmd _dt_tab_title_precmd
+      return 0
+    fi
+    label=$(command bash "$HOME/.dt/tab-title/tool" resolve 2>/dev/null) || return 0
+    printf '\033]1;%s\007' "$label"
+    return 0
+  }
+  autoload -Uz add-zsh-hook
+  add-zsh-hook -d precmd _dt_tab_title_precmd
+  add-zsh-hook precmd _dt_tab_title_precmd
+fi
+ZSH
+  mv -f "$temp" "$dir/hook.zsh"
+  if [[ $state == absent ]]; then
+    printf '\n%s\n%s\n%s\n' "$start" '[[ ! -r "$HOME/.dt/tab-title/hook.zsh" ]] || source "$HOME/.dt/tab-title/hook.zsh"' "$end" >> "$rc"
+  fi
+  printf 'Installed. Open a new Terminal tab or run: source "%s"\n' "$rc"
+}
+uninstall() {
+  confirm "$@"
+  local state temp
+  state=$(marker_state)
+  [[ $state != invalid ]] || fail 'Malformed dt tab-title markers; inspect .zshrc first.'
+  if [[ $state == present ]]; then
+    temp=$(mktemp)
+    awk -v s="$start" -v e="$end" '
+      $0==s { inside=1; next } $0==e { inside=0; next } !inside { print }
+    ' "$rc" > "$temp"
+    # Preserve the existing rc file mode and any symlink.
+    cat "$temp" > "$rc"
+    rm -f "$temp"
+  fi
+  rm -f "$dir/tool" "$dir/hook.zsh"
+  printf 'Uninstalled; saved titles preserved. Restart Terminal sessions to fully reset titles.\n'
+}
+case "${1:-help}" in
+  install) shift; install "$@" ;;
+  uninstall) shift; uninstall "$@" ;;
+  resolve) [[ $# -eq 1 ]] || fail 'Usage: dt tt resolve'; resolve ;;
+  status)
+    [[ $# -eq 1 ]] || fail 'Usage: dt tt status'
+    printf 'Integration: %s\n' "$(marker_state)"
+    printf 'Current tab title: %s\n' "$(resolve)"
+    ;;
+  set)
+    [[ $# -eq 2 && -n $2 ]] || fail 'Usage: dt tt set "🟢 Project name"'
+    [[ $2 == "$(printf '%s' "$2" | clean)" ]] || fail 'Title must not contain control characters.'
+    project=$(root) || fail 'Run inside a Git repository.'
+    mkdir -p "$dir/titles"
+    file=$(project_file "$project")
+    temp=$(mktemp "$dir/titles/.title.XXXXXX")
+    printf '%s' "$2" > "$temp"
+    mv -f "$temp" "$file"
+    printf 'Saved: %s\n' "$2"
+    ;;
+  reset)
+    [[ $# -eq 1 ]] || fail 'Usage: dt tt reset'
+    project=$(root) || fail 'Run inside a Git repository.'
+    rm -f "$(project_file "$project")"
+    printf 'Restored automatic title: %s\n' "$(resolve)"
+    ;;
+  help|-h|--help)
+    awk 'NR==1 {next} /^### END HELP$/ {exit} {sub(/^# ?/,""); print}' "$0"
+    ;;
+  *) fail 'Unknown command. Run dt help tt.' ;;
+esac
