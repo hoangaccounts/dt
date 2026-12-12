@@ -1,4 +1,4 @@
-// Change History: 2026-12-12 — Let preview consume available terminal width; prefer live tty dimensions.
+# Change History: 2026-12-12 — Let preview consume available terminal width; prefer live tty dimensions.
 # Change History: 2026-12-12 — Align global catalog columns and show local modification timestamps and bounded one-line previews.
 # Change History: 2026-12-12 — Repeat terminal selection until explicit exit; refresh catalog between selections.
 # Change History: 2026-12-12 — Keep interactive cleanup in a subshell; correct legacy label and support empty catalogs under Bash 3.2.
