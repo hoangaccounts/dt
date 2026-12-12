@@ -1,3 +1,4 @@
+# Change History: 2026-12-12 — Display aligned logical line and byte counts for project captures.
 # Change History: 2026-12-12 — Shared bounded console preview and successful clipboard confirmation.
 # Change History: 2026-12-12 — Record project labels for cross-project browsing.
 # Change History: 2026-12-12 — Project-scoped named slots, shared validation, inspection and cleanup.
@@ -79,16 +80,28 @@ require_capture() {
 
 list_slots() {
   printf 'Project: %s\n' "$scope"
-  local file name size found=0
+  local file name size lines width=4
+  local -a files
+  files=()
   for file in "$dir"/*.log; do
     [[ -e "$file" || -L "$file" ]] || continue
     safe_log "$file"
     name="${file##*/}"
-    size="$(wc -c < "$file" | tr -d '[:space:]')"
-    printf '%s\t%s bytes\n' "${name%.log}" "$size"
-    found=1
+    name="${name%.log}"
+    (( ${#name} <= width )) || width="${#name}"
+    files+=("$file")
   done
-  if [[ "$found" -eq 0 ]]; then printf 'No saved captures.\n'; fi
+  if [[ -z "${files[0]:-}" ]]; then
+    printf 'No saved captures.\n'
+    return 0
+  fi
+  printf '\n%-*s  %12s  %12s\n' "$width" SLOT LINES BYTES
+  for file in "${files[@]}"; do
+    name="${file##*/}"
+    size="$(wc -c < "$file" | tr -d '[:space:]')"
+    lines="$(awk 'END {print NR+0}' < "$file")"
+    printf '%-*s  %12s  %12s\n' "$width" "${name%.log}" "$lines" "$size"
+  done
 }
 
 clear_slot() {

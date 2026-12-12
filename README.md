@@ -86,7 +86,7 @@ some-command 2>&1 | dt copy       # default slot for the current project
 some-command 2>&1 | dt copy build # separate named slot
 dt paste                          # preview and copy default slot
 dt paste build                    # preview and copy build slot
-dt clipboard                      # list saved slots and byte counts
+dt clipboard                      # list saved slots, line and byte counts
 dt clipboard build                # inspect without changing system clipboard
 dt clipboard --clear build        # remove only build
 dt clipboard --clear              # remove default
@@ -427,3 +427,5 @@ MIT — see `LICENSE`.
 2026-12-12 — Terminal clipboard previews fill remaining live terminal columns, including widths beyond 40 characters. Non-terminal output retains a 40-character preview; the full saved capture is unchanged.
 
 2026-12-12 — Limit copy and paste console output to a compact preview with line counts and clipboard confirmation, without truncating saved captures or clipboard contents.
+
+2026-12-12 — Current-project clipboard listing now shows aligned line and byte counts; an unterminated last line counts as a line.
