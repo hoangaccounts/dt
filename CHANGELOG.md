@@ -101,3 +101,5 @@
 - Limit `dt c` and `dt v` console output to five lines or 400 characters, report hidden and total logical line counts and confirm successful full clipboard copy. Preserve original saved bytes and explicit full inspection with `dt cb <slot>`.
 
 - Show aligned SLOT, LINES and BYTES columns in the current-project clipboard listing, counting unterminated final lines consistently with capture previews.
+
+- Show only the last nonblank line (up to 200 characters) for copy and paste, with one combined clipboard status, slot, total/hidden counts and clipping indicator. Repair duplicated clipboard regression test blocks.

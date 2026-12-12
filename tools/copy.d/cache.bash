@@ -1,3 +1,4 @@
+# Change History: 2026-12-12 — Show only last nonblank line and a single combined clipboard status.
 # Change History: 2026-12-12 — Display aligned logical line and byte counts for project captures.
 # Change History: 2026-12-12 — Shared bounded console preview and successful clipboard confirmation.
 # Change History: 2026-12-12 — Record project labels for cross-project browsing.
@@ -131,37 +132,26 @@ copy_to_clipboard() {
   fi
 }
 
-# Consume the whole capture to count logical lines, including an unterminated
-# last line. Only the preview is sanitized/truncated; saved bytes are unchanged.
+# Count logical lines and retain only the last nonblank preview.
 show_capture_preview() {
-  awk '
-    BEGIN { budget = 400; limit = 5; shown = 0; partial = 0 }
-    NR <= limit && budget > 0 && !partial {
+  DT_PREVIEW_STATUS="$1" DT_PREVIEW_SCOPE="${scope##*/}" DT_PREVIEW_SLOT="$slot" awk '
+    /[^[:space:]]/ {
       line = $0
       gsub(/\t/, " ", line)
       gsub(/[[:cntrl:]]/, "?", line)
-      if (length(line) <= budget) {
-        print line
-        budget -= length(line)
-        shown++
-      } else if (budget >= 4) {
-        print substr(line, 1, budget - 3) "..."
-        partial = 1
-        budget = 0
-      } else {
-        budget = 0
-      }
+      clipped = length(line) > 200
+      last = clipped ? substr(line, 1, 197) "..." : line
+      found = 1
     }
     END {
-      hidden = NR - shown - partial
-      if (NR == 0) print "(empty capture)"
-      if (partial) print "[Last preview line truncated]"
-      if (hidden > 0) printf "[%d additional %s hidden]\n", hidden, (hidden == 1 ? "line" : "lines")
-      printf "[%d total %s]\n", NR, (NR == 1 ? "line" : "lines")
+      if (found) print last
+      else if (NR == 0) print "(empty capture)"
+      else print "(blank capture)"
+      printf "%s · %s/%s · %d total %s", ENVIRON["DT_PREVIEW_STATUS"], ENVIRON["DT_PREVIEW_SCOPE"], ENVIRON["DT_PREVIEW_SLOT"], NR, (NR == 1 ? "line" : "lines")
+      hidden = NR - (found ? 1 : 0)
+      if (hidden > 0) printf " · %d hidden", hidden
+      if (clipped) printf " · preview clipped"
+      printf "\n"
     }
   '
-}
-
-report_capture_copied() {
-  printf 'Full output copied to clipboard · %s / %s\n' "${scope##*/}" "$slot"
 }

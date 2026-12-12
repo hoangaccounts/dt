@@ -97,7 +97,7 @@ dt cb --gui                       # native macOS browser with preview and Copy b
 dt help clipboard                 # help
 ```
 
-Scopes use the physical Git worktree root (shared by its subdirectories); outside Git they use the physical working directory. Independent checkouts and worktrees are isolated. The default slot is named `default`; named slots do not overwrite it. Repeating a capture in the same scope and slot replaces that slot atomically. Both copy and paste display at most five lines or 400 characters, followed by hidden/total line counts and successful clipboard confirmation. The full original bytes are saved and copied; use `dt cb [slot]` (specify `default` for the default capture) to inspect the complete saved output. The macOS clipboard itself is global; any successful copy or paste can change it. DT clipboard inspection and cleanup never change it.
+Scopes use the physical Git worktree root (shared by its subdirectories); outside Git they use the physical working directory. Independent checkouts and worktrees are isolated. The default slot is named `default`; named slots do not overwrite it. Repeating a capture in the same scope and slot replaces that slot atomically. Both copy and paste display only the last nonblank line (up to 200 characters), followed by a single status line with the clipboard result, project/slot, total and hidden line counts, and any preview clipping. The full original bytes are saved and copied; use `dt cb [slot]` (specify `default` for the default capture) to inspect the complete saved output. The macOS clipboard itself is global; any successful copy or paste can change it. DT clipboard inspection and cleanup never change it.
 
 Private logs reside under `${TMPDIR:-/tmp}/dt-copy-${UID}/projects/<scope-hash>/<slot>.log`. The old unscoped dt-copy.log is left untouched because its originating project is unknown; it is not automatically imported. Temporary storage can be purged by the OS. Requires macOS pbcopy for copy/paste, Bash 3.2+, and shasum or sha256sum. No extra installation. Avoid capturing secrets. Use `2>&1` to include stderr. Interactive bare `dt copy` shows help; explicit `dt help paste` does not replay.
 
@@ -429,3 +429,5 @@ MIT — see `LICENSE`.
 2026-12-12 — Limit copy and paste console output to a compact preview with line counts and clipboard confirmation, without truncating saved captures or clipboard contents.
 
 2026-12-12 — Current-project clipboard listing now shows aligned line and byte counts; an unterminated last line counts as a line.
+
+2026-12-12 — Reduce copy and paste console output to a last-line preview and one combined status line.

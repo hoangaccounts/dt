@@ -6,12 +6,13 @@
 # RUN_WITHOUT_ARGS: always
 # SYNOPSIS: dt paste [slot]
 # DESCRIPTION: Replay the default or named slot for the current project.
-#   Console preview: at most 5 lines or 400 characters, then line counts.
+#   Console preview: last nonblank line (up to 200 characters) and one status line.
 #   Use dt clipboard [slot] to display the full saved output.
 #   Does not change saved captures or read stdin.
 # SAFETY: May display sensitive data. Use dt help paste for help.
 # DEPS: Bash 3.2+, macOS pbcopy, shasum or sha256sum, awk, cat, mktemp.
 ### END HELP
+# Change History: 2026-12-12 — Last-line preview with combined status.
 # Change History: 2026-12-12 — Bound console replay without truncating the clipboard.
 # Change History: 2026-12-12 — Add dt v shortcut.
 # Change History: 2026-12-12 — Replay project-scoped named slots.
@@ -30,13 +31,8 @@ require_capture
 snapshot="$(mktemp "$dir/.replay.XXXXXXXX")"
 trap 'rm -f "$snapshot"' EXIT
 cat "$log" > "$snapshot"
-show_capture_preview < "$snapshot"
-if ! command -v pbcopy >/dev/null 2>&1; then
-  echo "pbcopy unavailable; capture saved at $log" >&2
+if ! command -v pbcopy >/dev/null 2>&1 || ! pbcopy < "$snapshot"; then
+  show_capture_preview "Clipboard copy failed" < "$snapshot"
   exit 1
 fi
-if ! pbcopy < "$snapshot"; then
-  echo "Clipboard copy failed; capture saved at $log" >&2
-  exit 1
-fi
-report_capture_copied
+show_capture_preview "Copied to clipboard" < "$snapshot"
