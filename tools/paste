@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# VERSION: 0.2.0
-# SUMMARY: Display and recopy a saved project-scoped capture.
+# VERSION: 0.3.0
+# SUMMARY: Recopy a saved capture and display a compact preview.
 # TAGS: share,shell,files
 # ALIASES: v
 # RUN_WITHOUT_ARGS: always
 # SYNOPSIS: dt paste [slot]
 # DESCRIPTION: Replay the default or named slot for the current project.
+#   Console preview: at most 5 lines or 400 characters, then line counts.
+#   Use dt clipboard [slot] to display the full saved output.
 #   Does not change saved captures or read stdin.
 # SAFETY: May display sensitive data. Use dt help paste for help.
-# DEPS: Bash 3.2+, macOS pbcopy, shasum or sha256sum, tee.
+# DEPS: Bash 3.2+, macOS pbcopy, shasum or sha256sum, awk, cat, mktemp.
 ### END HELP
+# Change History: 2026-12-12 — Bound console replay without truncating the clipboard.
 # Change History: 2026-12-12 — Add dt v shortcut.
 # Change History: 2026-12-12 — Replay project-scoped named slots.
 # Change History: 2026-12-12 — Separate replay from capture.
@@ -23,17 +26,17 @@ esac
 [[ "$#" -le 1 ]] || { usage >&2; exit 2; }
 init_cache "${1-default}"
 require_capture
-# Snapshot the opened file descriptor to keep display and clipboard identical
-# even if a capture atomically replaces this slot during replay.
+# Snapshot once so the preview and clipboard are from the same capture.
+snapshot="$(mktemp "$dir/.replay.XXXXXXXX")"
+trap 'rm -f "$snapshot"' EXIT
+cat "$log" > "$snapshot"
+show_capture_preview < "$snapshot"
 if ! command -v pbcopy >/dev/null 2>&1; then
-  cat "$log"
   echo "pbcopy unavailable; capture saved at $log" >&2
   exit 1
 fi
-snapshot="$(mktemp "$dir/.replay.XXXXXXXX")"
-trap 'rm -f "$snapshot"' EXIT
-tee "$snapshot" < "$log"
 if ! pbcopy < "$snapshot"; then
   echo "Clipboard copy failed; capture saved at $log" >&2
   exit 1
 fi
+report_capture_copied

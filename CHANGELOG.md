@@ -97,3 +97,5 @@
 - Match the clipboard preview title to the sidebar project heading typography (20-point bold).
 
 - Expand clipboard catalog previews to the actual available terminal width, measuring tty dimensions before falling back to tput. Retain the bounded preview for redirected output.
+
+- Limit `dt c` and `dt v` console output to five lines or 400 characters, report hidden and total logical line counts and confirm successful full clipboard copy. Preserve original saved bytes and explicit full inspection with `dt cb <slot>`.

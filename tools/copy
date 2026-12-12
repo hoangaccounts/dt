@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# VERSION: 0.2.0
-# SUMMARY: Display, save and copy output in a project-scoped slot.
+# VERSION: 0.3.0
+# SUMMARY: Save and copy full output; show a compact console preview.
 # TAGS: share,shell,files
 # ALIASES: c
 # RUN_WITHOUT_ARGS: stdin
 # SYNOPSIS: command 2>&1 | dt copy [slot]
 # DESCRIPTION: Default slot is default. A named slot is optional.
 #   All directories inside a Git worktree share captures; outside Git, use the physical current directory.
-#   Use dt paste [slot] to replay or dt clipboard to manage captures.
+#   Console preview: at most 5 lines or 400 characters, then line counts.
+#   Use dt paste [slot] to replay or dt clipboard [slot] for full output.
 #   Bare interactive dt copy shows help.
 # SAFETY: Replaces only the chosen slot. Avoid capturing secrets.
 #   Failed clipboard access leaves the captured output saved for retry.
-# DEPS: Bash 3.2+, macOS pbcopy, Git (optional), shasum or sha256sum, tee, mktemp.
+# DEPS: Bash 3.2+, macOS pbcopy, Git (optional), shasum or sha256sum, awk, cat, mktemp.
 ### END HELP
+# Change History: 2026-12-12 — Capture full stdin without flooding the terminal; report preview and clipboard success.
 # Change History: 2026-12-12 — Add dt c shortcut.
 # Change History: 2026-12-12 — Project scopes and named slots.
 # Change History: 2026-12-12 — Separate replay into dt paste.
@@ -30,12 +32,15 @@ if [[ -t 0 ]]; then usage; exit 0; fi
 init_cache "${1-default}"
 capture="$(mktemp "$dir/.capture.XXXXXXXX")"
 trap 'rm -f "$capture"' EXIT
-tee "$capture"
+cat > "$capture"
 # Open this capture before atomic publication; even concurrent replacement of
 # the same slot cannot cause this invocation to copy someone else's output.
 exec 3< "$capture"
+exec 4< "$capture"
 mv -f "$capture" "$log"
 trap - EXIT
+show_capture_preview <&4
+exec 4<&-
 if ! command -v pbcopy >/dev/null 2>&1; then
   echo "pbcopy unavailable; capture saved at $log" >&2
   exit 1
@@ -45,3 +50,4 @@ if ! pbcopy <&3; then
   exit 1
 fi
 exec 3<&-
+report_capture_copied

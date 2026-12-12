@@ -84,8 +84,8 @@ Shortcuts: `dt c` = `dt copy`, `dt v` = `dt paste`, `dt cb` = `dt clipboard`. Al
 ```bash
 some-command 2>&1 | dt copy       # default slot for the current project
 some-command 2>&1 | dt copy build # separate named slot
-dt paste                          # display and copy default slot
-dt paste build                    # display and copy build slot
+dt paste                          # preview and copy default slot
+dt paste build                    # preview and copy build slot
 dt clipboard                      # list saved slots and byte counts
 dt clipboard build                # inspect without changing system clipboard
 dt clipboard --clear build        # remove only build
@@ -97,7 +97,7 @@ dt cb --gui                       # native macOS browser with preview and Copy b
 dt help clipboard                 # help
 ```
 
-Scopes use the physical Git worktree root (shared by its subdirectories); outside Git they use the physical working directory. Independent checkouts and worktrees are isolated. The default slot is named `default`; named slots do not overwrite it. Repeating a capture in the same scope and slot replaces that slot atomically. The macOS clipboard itself is global; any successful copy or paste can change it. DT clipboard inspection and cleanup never change it.
+Scopes use the physical Git worktree root (shared by its subdirectories); outside Git they use the physical working directory. Independent checkouts and worktrees are isolated. The default slot is named `default`; named slots do not overwrite it. Repeating a capture in the same scope and slot replaces that slot atomically. Both copy and paste display at most five lines or 400 characters, followed by hidden/total line counts and successful clipboard confirmation. The full original bytes are saved and copied; use `dt cb [slot]` (specify `default` for the default capture) to inspect the complete saved output. The macOS clipboard itself is global; any successful copy or paste can change it. DT clipboard inspection and cleanup never change it.
 
 Private logs reside under `${TMPDIR:-/tmp}/dt-copy-${UID}/projects/<scope-hash>/<slot>.log`. The old unscoped dt-copy.log is left untouched because its originating project is unknown; it is not automatically imported. Temporary storage can be purged by the OS. Requires macOS pbcopy for copy/paste, Bash 3.2+, and shasum or sha256sum. No extra installation. Avoid capturing secrets. Use `2>&1` to include stderr. Interactive bare `dt copy` shows help; explicit `dt help paste` does not replay.
 
@@ -425,3 +425,5 @@ MIT — see `LICENSE`.
 2026-12-12 — Cross-project terminal catalogs display aligned project, slot, local last-modified timestamp, byte count and up to 40 characters of single-line preview (shorter in narrow terminals). Preview sanitization affects display only; selecting a capture still copies the full saved output.
 
 2026-12-12 — Terminal clipboard previews fill remaining live terminal columns, including widths beyond 40 characters. Non-terminal output retains a 40-character preview; the full saved capture is unchanged.
+
+2026-12-12 — Limit copy and paste console output to a compact preview with line counts and clipboard confirmation, without truncating saved captures or clipboard contents.

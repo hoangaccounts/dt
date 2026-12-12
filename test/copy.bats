@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-12 — Verify compact previews, full-byte preservation, hidden line counts and clipboard confirmation.
 # Change History: 2026-12-12 — Verify wide terminal previews expand beyond 40 characters and remain within the measured width.
 # Change History: 2026-12-12 — Test aligned catalog timestamps, bounded previews and safe control-character rendering.
 # Change History: 2026-12-12 — Test repeated menu selection, invalid input, quit and cleanup.
@@ -28,15 +29,20 @@ EOF
 
 capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
 
-@test "copy streams, saves and copies exact bytes; paste replays them" {
+@test "copy saves and copies exact bytes; paste previews and recopies them" {
   printf 'one\ntwo\nno trailing newline' > "$TMPDIR/input"
-  run bash -c '"$DT_BIN" copy < "$TMPDIR/input" > "$TMPDIR/output"'
+  run bash -c '"$DT_BIN" copy < "$TMPDIR/input"'
   [ "$status" -eq 0 ]
-  cmp "$TMPDIR/input" "$TMPDIR/output"
+  [[ "$output" == *"no trailing newline"* ]]
+  [[ "$output" == *"[3 total lines]"* ]]
+  [[ "$output" == *"Full output copied to clipboard"* ]]
+  "$DT_BIN" cb default > "$TMPDIR/saved"
+  cmp "$TMPDIR/input" "$TMPDIR/saved"
   cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
   printf overwritten > "$MOCK_CLIPBOARD"
-  "$DT_BIN" paste > "$TMPDIR/replay"
-  cmp "$TMPDIR/input" "$TMPDIR/replay"
+  run "$DT_BIN" paste
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[3 total lines]"* ]]
   cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
 }
 
@@ -47,18 +53,18 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   cd sub
   run "$DT_BIN" paste build
   [ "$status" -eq 0 ]
-  [ "$output" = build-output ]
+  [[ "$output" == "build-output"$'\n'* ]]
   run "$DT_BIN" paste
-  [ "$output" = first ]
+  [[ "$output" == "first"$'\n'* ]]
   cd "$TMPDIR/project-b"
   capture second
   run "$DT_BIN" paste build
   [ "$status" -ne 0 ]
   cd "$TMPDIR/project-a"
   run "$DT_BIN" paste tests
-  [ "$output" = tests-output ]
+  [[ "$output" == "tests-output"$'\n'* ]]
   run "$DT_BIN" paste
-  [ "$output" = first ]
+  [[ "$output" == "first"$'\n'* ]]
 }
 
 @test "outside Git use the physical current directory" {
@@ -69,7 +75,7 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   cd "$TMPDIR/plain-a"
   run "$DT_BIN" paste
   [ "$status" -eq 0 ]
-  [ "$output" = a ]
+  [[ "$output" == "a"$'\n'* ]]
 }
 
 @test "new capture replaces only the selected slot" {
@@ -78,9 +84,9 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   capture new build
   run "$DT_BIN" paste build
   [ "$status" -eq 0 ]
-  [ "$output" = new ]
+  [[ "$output" == "new"$'\n'* ]]
   run "$DT_BIN" paste tests
-  [ "$output" = retained ]
+  [[ "$output" == "retained"$'\n'* ]]
 }
 
 @test "clipboard listing and preview do not modify system clipboard" {
@@ -114,7 +120,7 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   [ "$(cat "$MOCK_CLIPBOARD")" = protected ]
   cd "$TMPDIR/project-b"
   run "$DT_BIN" paste
-  [ "$output" = protected ]
+  [[ "$output" == "protected"$'\n'* ]]
 }
 
 @test "missing captures and invalid slot paths fail safely" {
@@ -154,7 +160,7 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   capture saved
   run bash -c 'printf ignored | "$DT_BIN" paste'
   [ "$status" -eq 0 ]
-  [ "$output" = saved ]
+  [[ "$output" == "saved"$'\n'* ]]
   run "$DT_BIN" help copy
   [ "$status" -eq 0 ]
   [[ "$output" == *"dt paste"* ]]
@@ -173,15 +179,15 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
 @test "clipboard aliases support default and named captures, replay and cleanup" {
   run bash -c 'printf default-output | "$DT_BIN" c'
   [ "$status" -eq 0 ]
-  [ "$output" = default-output ]
+  [[ "$output" == "default-output"$'\n'* ]]
   run "$DT_BIN" v
   [ "$status" -eq 0 ]
-  [ "$output" = default-output ]
+  [[ "$output" == "default-output"$'\n'* ]]
   run bash -c 'printf build-output | "$DT_BIN" c build'
   [ "$status" -eq 0 ]
   run "$DT_BIN" v build
   [ "$status" -eq 0 ]
-  [ "$output" = build-output ]
+  [[ "$output" == "build-output"$'\n'* ]]
   [ "$(cat "$MOCK_CLIPBOARD")" = build-output ]
   run "$DT_BIN" cb
   [ "$status" -eq 0 ]
@@ -192,7 +198,7 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   [ "$status" -ne 0 ]
   run "$DT_BIN" v
   [ "$status" -eq 0 ]
-  [ "$output" = default-output ]
+  [[ "$output" == "default-output"$'\n'* ]]
 }
 
 @test "all-project listing labels scopes without changing the system clipboard" {
@@ -310,4 +316,45 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"..."* ]]
   printf '%s\n' "$output" | awk 'length($0)>80 {exit 1}'
+}
+
+@test "large captures show five preview lines and exact hidden line count" {
+  seq 1 12 > "$TMPDIR/input"
+  run bash -c '"$DT_BIN" c build < "$TMPDIR/input"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'1\n2\n3\n4\n5\n'* ]]
+  [[ "$output" == *"[7 additional lines hidden]"* ]]
+  [[ "$output" == *"[12 total lines]"* ]]
+  [[ "$output" == *"Full output copied to clipboard"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+  "$DT_BIN" cb build > "$TMPDIR/saved"
+  cmp "$TMPDIR/input" "$TMPDIR/saved"
+  run "$DT_BIN" v build
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[7 additional lines hidden]"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+}
+
+@test "long single line preview is capped without altering copied bytes" {
+  awk 'BEGIN {for (i=0; i<1000; i++) printf "x"}' > "$TMPDIR/input"
+  run bash -c '"$DT_BIN" c build < "$TMPDIR/input"'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | head -n 1 | wc -c | tr -d '[:space:]')" -eq 401 ]
+  [[ "$output" == *"[Last preview line truncated]"* ]]
+  [[ "$output" == *"[1 total line]"* ]]
+  cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
+}
+
+@test "empty input and clipboard failure report accurately" {
+  run bash -c '"$DT_BIN" c < /dev/null'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(empty capture)"* ]]
+  [[ "$output" == *"[0 total lines]"* ]]
+  export MOCK_FAIL=1
+  run bash -c 'printf failure | "$DT_BIN" c build'
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"Full output copied to clipboard"* ]]
+  run "$DT_BIN" cb build
+  [ "$status" -eq 0 ]
+  [ "$output" = failure ]
 }
