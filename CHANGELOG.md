@@ -63,3 +63,7 @@
 - Added st styles with interactive selection, direct style names/numbers, per-device persistence, native Android crosshair/combined indicators and legacy iOS circle. Custom overlays are not included.
 
 - Removed the redundant crosshair-only selection; option 2 now enables circle + crosshair, and previously saved crosshair-only selections resolve to the combined style.
+
+## 2026-12-12 — Clipboard capture
+
+- Added `dt copy` for streaming terminal output, saving the last capture in private temporary storage and copying to macOS clipboard. Interactive no-argument invocation and explicit `--last` replay the saved log. Added discovery, documentation and regression tests.

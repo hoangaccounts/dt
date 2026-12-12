@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# VERSION: 0.1.0
+# SUMMARY: Capture terminal output, save it, and copy it to the clipboard.
+# TAGS: share,shell,files
+# SYNOPSIS: command 2>&1 | dt copy
+#   dt copy
+#   dt copy --last
+# DESCRIPTION: Piped or redirected input is displayed and saved, then copied using pbcopy.
+#   With interactive stdin, dt copy recopies the last capture.
+#   Use --last to recopy explicitly in non-interactive contexts.
+# OUTPUT: A private dt-copy.log in ${TMPDIR:-/tmp}/dt-copy-${UID}.
+# SAFETY: Each successful capture replaces the previous one. Logs may contain sensitive data.
+#   The cache is user-private; clipboard contents remain accessible to clipboard managers.
+#   Failed clipboard access leaves captured output saved for retry.
+# DEPS: Bash 3.2+, macOS pbcopy, tee, mktemp.
+### END HELP
+# Change History: 2026-12-12 — Add shared capture and clipboard replay.
+set -euo pipefail
+umask 077
+
+case "${1:-}" in
+  --help|-h|help)
+    awk 'NR>1 && /^### END HELP$/ {exit} NR>1 {sub(/^# ?/,""); print}' "$0"
+    exit 0 ;;
+  --last)
+    [[ "$#" -eq 1 ]] || { echo "Usage: dt copy [--last]" >&2; exit 2; }
+    replay=1 ;;
+  "")
+    [[ "$#" -eq 0 ]] || { echo "Usage: dt copy [--last]" >&2; exit 2; }
+    replay=0
+    if [[ -t 0 ]]; then replay=1; fi ;;
+  *) echo "Usage: dt copy [--last]" >&2; exit 2 ;;
+esac
+
+dir="${TMPDIR:-/tmp}/dt-copy-${UID}"
+log="$dir/dt-copy.log"
+if [[ ! -e "$dir" && ! -L "$dir" ]]; then
+  mkdir -m 700 "$dir" 2>/dev/null || true
+fi
+if [[ ! -d "$dir" || -L "$dir" || ! -O "$dir" ]]; then
+  echo "Unsafe clipboard cache directory: $dir" >&2
+  exit 1
+fi
+chmod 700 "$dir"
+if [[ -L "$log" || ( -e "$log" && ( ! -f "$log" || ! -O "$log" ) ) ]]; then
+  echo "Unsafe clipboard cache file: $log" >&2
+  exit 1
+fi
+
+if [[ "$replay" -eq 0 ]]; then
+  capture="$(mktemp "$dir/.capture.XXXXXXXX")"
+  trap 'rm -f "$capture"' EXIT
+  tee "$capture"
+  mv -f "$capture" "$log"
+  trap - EXIT
+elif [[ ! -f "$log" ]]; then
+  echo "No saved capture. Pipe a command into dt copy first." >&2
+  exit 1
+fi
+
+if ! command -v pbcopy >/dev/null 2>&1; then
+  echo "pbcopy unavailable; capture saved at $log" >&2
+  exit 1
+fi
+if ! pbcopy < "$log"; then
+  echo "Clipboard copy failed; capture saved at $log" >&2
+  exit 1
+fi

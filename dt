@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # dt — tiny devtools launcher
+# Change History: 2026-12-12 — Allow copy to run without arguments for capture or replay.
 # Change History: 2026-12-04 — Guard empty bulk arguments for macOS Bash 3.2.
 # Change History: 2026-12-04 — Bulk install/uninstall for opted-in standalone shortcuts.
 # Change History: 2026-11-29 — Compact command/alias columns for dt list; retain discovery diagnostics and tag filters.
@@ -15,7 +16,7 @@
 #   dt list          List all valid tools.
 #   dt tags          List approved tags and counts.
 #   dt list -t <tag> List tools that have <tag>.
-#   dt <tool>        Show help for <tool>.
+#   dt <tool>        Show help for <tool> (except copy).
 #   dt <tool> ...    Run <tool> with args passed through.
 #   dt install       Symlink this dt into ~/.local/bin/dt (no tool symlinks).
 #   dt uninstall     Remove ~/.local/bin/dt if it is a symlink (prompts).
@@ -112,7 +113,7 @@ Notes:
 - Tools live in ./tools and are discovered automatically (no registry).
 - Each tool must be executable and start with a valid header that ends with:
     ### END HELP
-- dt <tool> (no args) prints tool help (safe by default).
+- dt <tool> (no args) prints tool help, except dt copy (capture/replay).
 - Tools may define short aliases (e.g., 'git-aliases' → 'ga'); run 'dt list' to see them.
 - dt <tool> <...> runs the tool and passes args through.
 
@@ -124,6 +125,8 @@ Examples:
   dt git-aliases list
   dt ga list
   dt git-aliases install
+  some-command 2>&1 | dt copy
+  dt copy
   dt test
 EOF
 }
@@ -1078,6 +1081,10 @@ main() {
     fi
 
     if [[ "${#}" -eq 0 ]]; then
+      if [[ "${tool}" == copy ]]; then
+        [[ -x "${file}" ]] && has_valid_header "${file}" || { echo "Invalid copy tool" >&2; exit 2; }
+        exec "${file}"
+      fi
       print_tool_help "${tool}"
       exit 0
     fi
