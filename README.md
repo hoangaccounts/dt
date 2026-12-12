@@ -69,6 +69,7 @@ chmod +x dt bootstrap tools/*
 - **`docs`** — install the standard project docs pack into a target directory.
 - **`git-aliases`** — print and optionally install a safe git alias set.
 - **`jump-dir`** — bookmark and jump to frequently used directories.
+- **`tab-title` (`tt`)** — automatically label macOS Terminal tabs by Git project.
 - **`prompt`** — install a reversible, git-aware shell prompt.
 - **`repo-baseline`** — install PR workflow baseline (branch protection, CI, traceability). See [repo-baseline docs](docs/repo-baseline/).
 - **`zip-project`** — create a share-friendly zip of a project (excludes common caches).
@@ -329,6 +330,23 @@ dt jump-dir go work
 ```
 
 Saved directories persist across shells and machines (once dt is installed).
+
+---
+
+### tab-title (tt)
+
+```bash
+dt tt install --yes
+# Open a new Terminal tab, or source your .zshrc.
+dt tt set '🟢 GoodStocks'   # from the desired Git repository
+dt tt status
+dt tt reset
+dt tt uninstall --yes
+```
+
+Works with local interactive Zsh sessions in Apple Terminal; uses OSC 1 to change the tab title only. Each Git worktree root receives a stable colored emoji and its directory name; customize each checkout independently. Other directories use their own names. Configuration is local under `~/.dt/tab-title/`, preserved on uninstall. No Homebrew, background services, administrator permissions or changes to the existing prompt. If Terminal adds extra information to the title, open Terminal > Settings > Profiles > Tab and uncheck “Show other items when there is a custom title.” Install separately from `dt install all`, like the prompt integration. Restart existing sessions after uninstall.
+
+Change History: 2026-12-12 — Added automatic Git-project tab titles, local overrides and reversible Zsh setup.
 
 ---
 
