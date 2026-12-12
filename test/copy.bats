@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-12 — Test separate paste command and non-mutating help.
 # Change History: 2026-12-12 — Assert saved output is displayed on replay.
 # Change History: 2026-12-12 — Capture/replay, replacement, help and clipboard failure tests.
 load "support/test_helpers.bash"
@@ -31,7 +32,7 @@ EOF
   run bash -c 'printf old | "$DT_BIN" copy; printf new | "$DT_BIN" copy'
   [ "$status" -eq 0 ]
   printf overwritten > "$MOCK_CLIPBOARD"
-  run "$DT_BIN" copy --last
+  run "$DT_BIN" paste
   [ "$status" -eq 0 ]
   [ "$output" = new ]
   [ "$(cat "$COPY_LOG")" = new ]
@@ -39,7 +40,7 @@ EOF
 }
 
 @test "replay without capture fails without creating a clipboard" {
-  run "$DT_BIN" copy --last
+  run "$DT_BIN" paste
   [ "$status" -ne 0 ]
   [[ "$output" == *"No saved capture"* ]]
   [ ! -e "$MOCK_CLIPBOARD" ]
@@ -65,8 +66,68 @@ EOF
 @test "copy is discoverable and explicit help does not read stdin" {
   run "$DT_BIN" help copy
   [ "$status" -eq 0 ]
-  [[ "$output" == *"dt copy --last"* ]]
+  [[ "$output" == *"dt paste"* ]]
   run "$DT_BIN" list -t share
   [ "$status" -eq 0 ]
-  printf '%s\n' "$output" | grep -E '^copy$'
+  printf '%s\n' "$output" | grep -E '^copy
+
+@test "paste ignores redirected stdin and leaves the saved capture unchanged" {
+  run bash -c 'printf saved | "$DT_BIN" copy; printf ignored | "$DT_BIN" paste'
+  [ "$status" -eq 0 ]
+  [ "$(cat "$COPY_LOG")" = saved ]
+  cmp "$COPY_LOG" "$MOCK_CLIPBOARD"
+}
+
+@test "explicit help never overwrites saved output" {
+  run bash -c 'printf saved | "$DT_BIN" copy'
+  [ "$status" -eq 0 ]
+  run "$DT_BIN" help paste
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"dt paste"* ]]
+  run "$DT_BIN" help copy
+  [ "$status" -eq 0 ]
+  [ "$(cat "$COPY_LOG")" = saved ]
+  cmp "$COPY_LOG" "$MOCK_CLIPBOARD"
+}
+
+  printf '%s\n' "$output" | grep -E '^paste
+
+@test "paste ignores redirected stdin and leaves the saved capture unchanged" {
+  run bash -c 'printf saved | "$DT_BIN" copy; printf ignored | "$DT_BIN" paste'
+  [ "$status" -eq 0 ]
+  [ "$(cat "$COPY_LOG")" = saved ]
+  cmp "$COPY_LOG" "$MOCK_CLIPBOARD"
+}
+
+@test "explicit help never overwrites saved output" {
+  run bash -c 'printf saved | "$DT_BIN" copy'
+  [ "$status" -eq 0 ]
+  run "$DT_BIN" help paste
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"dt paste"* ]]
+  run "$DT_BIN" help copy
+  [ "$status" -eq 0 ]
+  [ "$(cat "$COPY_LOG")" = saved ]
+  cmp "$COPY_LOG" "$MOCK_CLIPBOARD"
+}
+
+}
+
+@test "paste ignores redirected stdin and leaves the saved capture unchanged" {
+  run bash -c 'printf saved | "$DT_BIN" copy; printf ignored | "$DT_BIN" paste'
+  [ "$status" -eq 0 ]
+  [ "$(cat "$COPY_LOG")" = saved ]
+  cmp "$COPY_LOG" "$MOCK_CLIPBOARD"
+}
+
+@test "explicit help never overwrites saved output" {
+  run bash -c 'printf saved | "$DT_BIN" copy'
+  [ "$status" -eq 0 ]
+  run "$DT_BIN" help paste
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"dt paste"* ]]
+  run "$DT_BIN" help copy
+  [ "$status" -eq 0 ]
+  [ "$(cat "$COPY_LOG")" = saved ]
+  cmp "$COPY_LOG" "$MOCK_CLIPBOARD"
 }

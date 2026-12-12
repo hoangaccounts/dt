@@ -3,7 +3,7 @@
 I built a little CLI toolbox I use every day — it helps me stay oriented, cut friction, and keep repos consistent. It also adds some guardrails for AI-assisted coding.
 
 - **Discover tools:** `dt list` (command and alias columns), `dt tags`; use `dt help <command>` for descriptions and versions.
-- **Read help:** `dt help <tool>` or `dt <tool>` (except `dt copy`, which captures or replays)
+- **Read help:** `dt help <tool>` or `dt <tool>` (except argument-free execution tools such as `dt paste`)
 - **Run tools:** `dt <tool> [args...]`
 
 ## Demo
@@ -30,7 +30,7 @@ Change History: 2026-12-04 — Added bulk shortcut installation and removal.
 
 - **No registry:** tools are discovered by scanning `tools/`.
 - **Docs live with code:** each tool has a man-style header at the top (DRY).
-- **Safe by default:** `dt <tool>` prints help except `dt copy`; tools use confirmations for persistent changes.
+- **Safe by default:** `dt <tool>` prints help unless a tool explicitly opts into argument-free execution; tools use confirmations for persistent changes.
 - **Portable:** no background services, no daemons, no lock-in.
 
 ## Quickstart (run from repo)
@@ -53,7 +53,8 @@ chmod +x dt bootstrap tools/*
 
 ## Included tools
 
-- **`copy`** — display, save and copy command output; replay the last capture.
+- **`copy`** — display, save and copy command output.
+- **`paste`** — display and recopy the last saved output.
 
 - **`fs`** — change system font scale.
 - **`st`** — show or hide tap indicators.
@@ -75,19 +76,20 @@ chmod +x dt bootstrap tools/*
 
 ## Tool details
 
-### copy
+### copy / paste
 
 ```bash
 some-command 2>&1 | dt copy   # display, save, and copy output
-dt copy                     # display and recopy last capture from a terminal
-dt copy --last              # display and recopy, including scripts
-dt help copy                # help
+dt paste                    # display and recopy last saved output
+dt copy                     # help when run in an interactive terminal
+dt help paste               # help without replay
 ```
 
-Each capture replaces the last log in the private temporary directory `${TMPDIR:-/tmp}/dt-copy-${UID}/dt-copy.log`. No extra installation is required. Requires macOS `pbcopy`. Use `2>&1` to include stderr; avoid capturing secrets. If clipboard access fails, the log remains available for retry. No-argument `dt copy` is the explicit exception to the standard tool help behavior.
+Each capture replaces the last log in the private temporary directory `${TMPDIR:-/tmp}/dt-copy-${UID}/dt-copy.log`. No extra installation is required. Requires macOS `pbcopy`. Use `2>&1` to include stderr; avoid capturing secrets. If clipboard access fails, the log remains available for retry. `dt paste` replays the saved log, not the current clipboard; it never overwrites the log. `dt paste` replaces the former `dt copy --last` command. Tools opt into no-argument execution with the optional `RUN_WITHOUT_ARGS` header (`stdin` for non-terminal input, `always` for unconditional execution).
 
 Change History: 2026-12-12 — Added clipboard capture and replay with private temporary storage.
 2026-12-12 — Display saved output on replay, as well as copying it.
+2026-12-12 — Separate capture and replay into copy and paste; keep the existing log.
 
 ### dh
 

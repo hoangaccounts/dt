@@ -69,3 +69,5 @@
 - Added `dt copy` for streaming terminal output, saving the last capture in private temporary storage and copying to macOS clipboard. Interactive no-argument invocation and explicit `--last` replay the saved log. Added discovery, documentation and regression tests.
 
 - Corrected clipboard replay: both interactive `dt copy` and `dt copy --last` now print the saved capture before copying it again.
+
+- Separated capture and replay into `dt copy` and `dt paste`. Bare interactive `dt copy` shows help. `dt paste` supersedes `dt copy --last` and preserves existing saved captures. Added generic opt-in no-argument execution metadata.

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# VERSION: 0.1.0
+# SUMMARY: Display the last captured output and copy it to the clipboard again.
+# TAGS: share,shell,files
+# RUN_WITHOUT_ARGS: always
+# SYNOPSIS: dt paste
+# DESCRIPTION: Replays the saved output from dt copy, not the current system clipboard.
+#   Does not change the saved capture or read stdin.
+# SAFETY: May display sensitive data. Use dt help paste for help without replay.
+# DEPS: Bash 3.2+, macOS pbcopy, cat.
+### END HELP
+# Change History: 2026-12-12 — Separate replay from capture.
+set -euo pipefail
+umask 077
+
+if [[ "${1:-}" == --help || "${1:-}" == -h || "${1:-}" == help ]]; then
+  awk 'NR>1 && /^### END HELP$/ {exit} NR>1 {sub(/^# ?/,""); print}' "$0"
+  exit 0
+fi
+[[ "$#" -eq 0 ]] || { echo "Usage: dt paste" >&2; exit 2; }
+
+source "$(dirname "${BASH_SOURCE[0]}")/copy.d/cache.bash"
+
+if [[ ! -f "$log" ]]; then
+  echo "No saved capture. Pipe a command into dt copy first." >&2
+  exit 1
+fi
+cat "$log"
+copy_to_clipboard
