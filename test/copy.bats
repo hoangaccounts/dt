@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-12 — Verify clipboard aliases, including piped capture and argument-free replay.
 # Change History: 2026-12-12 — Replace malformed duplicated tests; test project isolation, named slots, inspection and cleanup.
 # Change History: 2026-12-12 — Capture/replay, help and clipboard failure tests.
 load "support/test_helpers.bash"
@@ -159,7 +160,32 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   [ "$(cat "$MOCK_CLIPBOARD")" = saved ]
   run "$DT_BIN" list -t share
   [ "$status" -eq 0 ]
-  printf '%s\n' "$output" | grep -E '^copy$'
-  printf '%s\n' "$output" | grep -E '^paste$'
-  printf '%s\n' "$output" | grep -E '^clipboard$'
+  printf '%s\n' "$output" | grep -E '^copy[[:space:]]+c$'
+  printf '%s\n' "$output" | grep -E '^paste[[:space:]]+v$'
+  printf '%s\n' "$output" | grep -E '^clipboard[[:space:]]+cb$'
+}
+
+@test "clipboard aliases support default and named captures, replay and cleanup" {
+  run bash -c 'printf default-output | "$DT_BIN" c'
+  [ "$status" -eq 0 ]
+  [ "$output" = default-output ]
+  run "$DT_BIN" v
+  [ "$status" -eq 0 ]
+  [ "$output" = default-output ]
+  run bash -c 'printf build-output | "$DT_BIN" c build'
+  [ "$status" -eq 0 ]
+  run "$DT_BIN" v build
+  [ "$status" -eq 0 ]
+  [ "$output" = build-output ]
+  [ "$(cat "$MOCK_CLIPBOARD")" = build-output ]
+  run "$DT_BIN" cb
+  [ "$status" -eq 0 ]
+  [[ "$output" == *build* ]]
+  run "$DT_BIN" cb --clear build
+  [ "$status" -eq 0 ]
+  run "$DT_BIN" v build
+  [ "$status" -ne 0 ]
+  run "$DT_BIN" v
+  [ "$status" -eq 0 ]
+  [ "$output" = default-output ]
 }

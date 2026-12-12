@@ -2,6 +2,7 @@
 # VERSION: 0.2.0
 # SUMMARY: Display and recopy a saved project-scoped capture.
 # TAGS: share,shell,files
+# ALIASES: v
 # RUN_WITHOUT_ARGS: always
 # SYNOPSIS: dt paste [slot]
 # DESCRIPTION: Replay the default or named slot for the current project.
@@ -9,6 +10,7 @@
 # SAFETY: May display sensitive data. Use dt help paste for help.
 # DEPS: Bash 3.2+, macOS pbcopy, shasum or sha256sum, tee.
 ### END HELP
+# Change History: 2026-12-12 — Add dt v shortcut.
 # Change History: 2026-12-12 — Replay project-scoped named slots.
 # Change History: 2026-12-12 — Separate replay from capture.
 set -euo pipefail

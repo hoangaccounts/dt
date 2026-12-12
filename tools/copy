@@ -2,6 +2,7 @@
 # VERSION: 0.2.0
 # SUMMARY: Display, save and copy output in a project-scoped slot.
 # TAGS: share,shell,files
+# ALIASES: c
 # RUN_WITHOUT_ARGS: stdin
 # SYNOPSIS: command 2>&1 | dt copy [slot]
 # DESCRIPTION: Default slot is default. A named slot is optional.
@@ -12,6 +13,7 @@
 #   Failed clipboard access leaves the captured output saved for retry.
 # DEPS: Bash 3.2+, macOS pbcopy, Git (optional), shasum or sha256sum, tee, mktemp.
 ### END HELP
+# Change History: 2026-12-12 — Add dt c shortcut.
 # Change History: 2026-12-12 — Project scopes and named slots.
 # Change History: 2026-12-12 — Separate replay into dt paste.
 # Change History: 2026-12-12 — Display saved output on replay; initial shared capture.

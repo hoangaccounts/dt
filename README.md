@@ -79,6 +79,8 @@ chmod +x dt bootstrap tools/*
 
 ### copy / paste / clipboard
 
+Shortcuts: `dt c` = `dt copy`, `dt v` = `dt paste`, `dt cb` = `dt clipboard`. All arguments work identically.
+
 ```bash
 some-command 2>&1 | dt copy       # default slot for the current project
 some-command 2>&1 | dt copy build # separate named slot
@@ -100,6 +102,7 @@ Change History: 2026-12-12 — Added clipboard capture and replay with private t
 2026-12-12 — Display saved output on replay, as well as copying it.
 2026-12-12 — Separate capture and replay into copy and paste.
 2026-12-12 — Scope captures by project, add named slots and DT clipboard inspection and cleanup.
+2026-12-12 — Add c, v and cb aliases using existing DT alias discovery.
 
 ### dh
 

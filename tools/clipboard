@@ -2,6 +2,7 @@
 # VERSION: 0.1.0
 # SUMMARY: Inspect and clean up DT's saved captures without changing the system clipboard.
 # TAGS: share,shell,files
+# ALIASES: cb
 # RUN_WITHOUT_ARGS: always
 # SYNOPSIS: dt clipboard
 #   dt clipboard [slot]
@@ -14,6 +15,7 @@
 #   In-flight captures can finish after cleanup. Logs may contain sensitive data.
 # DEPS: Bash 3.2+, shasum or sha256sum, wc, cat.
 ### END HELP
+# Change History: 2026-12-12 — Add dt cb shortcut.
 # Change History: 2026-12-12 — Add scoped DT clipboard inspection and cleanup.
 set -euo pipefail
 umask 077
