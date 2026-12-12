@@ -93,3 +93,5 @@
 - Added confirmed per-capture deletion in the native clipboard browser. Validate owner, file type and captured file identity before deleting; refresh the catalog without touching the macOS clipboard.
 
 - Format terminal clipboard catalogs as aligned columns, with local modification timestamps, byte sizes and bounded sanitized previews. Preserve full output on copy and fit narrower terminals where practical.
+
+- Match the clipboard preview title to the sidebar project heading typography (20-point bold).

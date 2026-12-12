@@ -1,3 +1,4 @@
+// Change History: 2026-12-12 — Match preview title typography to 20-point bold project headings.
 // Change History: 2026-12-12 — Add confirmed deletion of individual GUI captures using validated directory-relative access.
 // Change History: 2026-12-12 — Replace muted native sidebar sections with prominent project headings and simple indented rows.
 // Change History: 2026-12-12 — Group captures by project, improve slot hierarchy, and open files relative to validated directory descriptors.
@@ -239,7 +240,9 @@ struct ClipboardBrowser: View {
                     if let item = current {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(item.name + " / " + item.slot).font(.headline)
+                                Text(item.name + " / " + item.slot)
+                                    .font(.system(size: 20, weight: .bold))
+                                    .foregroundColor(.primary)
                                 Text(item.project).font(.caption).foregroundColor(.secondary).textSelection(.enabled)
                                 Text(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file) + " · " + item.modified.formatted(date: .abbreviated, time: .shortened))
                                     .font(.caption).foregroundColor(.secondary)
