@@ -2,6 +2,7 @@
 # Change History: 2026-12-12 — Display recorded commands, output previews and total logical line counts.
 # Change History: 2026-12-12 — Replace stacked previews with aligned single-row tables, shared tt project colors and read-only full detail.
 # Change History: 2026-12-12 — Preview Up/Down moves one screenful at a time, matching Space/b; list navigation remains row-by-row.
+# Change History: 2026-12-12 — Show current and total preview pages alongside the existing rendered-row range.
 source "$(dirname "${BASH_SOURCE[0]}")/command.bash"
 source "$(dirname "${BASH_SOURCE[0]}")/browser.bash"
 
@@ -91,6 +92,16 @@ picker_key() {
   else key="$k"; fi
 }
 # Read-only full detail. The command/header can scroll too, so no text is lost.
+# Page counts use wrapped display rows, including the preview header.
+picker_detail_position() {
+  local offset="$1" end="$2" total="$3" page="$4" width="$5"
+  local current=$(( (offset-1)/page+1 )) pages=$(( (total+page-1)/page ))
+  local label="Page $current of $pages | Rows $offset-$end / $total"
+  if (( ${#label} > width )); then
+    label="Pg $current/$pages | Rows $offset-$end/$total"
+  fi
+  picker_cell "$label" "$width"
+}
 picker_detail() (
   local file="$1" name="$2" count="$3" location="$4" project="$5"
   local temp wrapped command stamp total offset=1 page key end divider=""
@@ -119,7 +130,7 @@ picker_detail() (
     sed -n "${offset},${end}p;${end}q" "$wrapped"
     printf '\033[%d;1H' "$((rows-1))"
     printf '%s\n' "$(picker_cell "Left/Esc: back | Up/Down: page | Space/b: page" "$width")"
-    printf '%s' "$(picker_cell "Rows $offset-$end / $total" "$width")"
+    printf '%s' "$(picker_detail_position "$offset" "$end" "$total" "$page" "$width")"
     picker_key
     case "$key" in
       left|escape|q|Q|eof) return 0;;

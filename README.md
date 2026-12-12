@@ -483,3 +483,5 @@ Change History: 2026-12-12 — Add reversible Zsh command capture, full-command 
 2026-12-12 — `dt cb` displays compact current-project rows (#, Slot, Lines, Command, Output); `dt cb --browse` adds a Project column colored from `dt tt`'s existing registry. Right opens full scrollable command, capture timestamp, project, slot and output; Left returns without copying. Enter copies and exits. The current-project header uses its assigned tab-title color. `--list`, `--all` and GUI remain available.
 
 2026-12-12 — In clipboard detail previews, Up/Down scroll by one screenful (like b/Space); in the list they still select adjacent captures.
+
+2026-12-12 — Preview footer shows current/total page numbers alongside the rendered-row range; counts reflect the preview viewport and wrapped content, including the header.

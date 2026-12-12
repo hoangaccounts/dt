@@ -77,3 +77,16 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"Rows 1-7 /"*"Rows 8-14 /"*"Rows 15-21 /"*"Rows 8-14 /"* ]]
 }
+
+# Change History: 2026-12-12 — Verify page counters for complete and partial pages and compact footer widths.
+@test "detail position shows current page and total pages alongside rows" {
+  run bash -c 'source "$(dirname "$DT_BIN")/tools/copy.d/picker.bash"; picker_detail_position 8 14 23 7 80'
+  [ "$status" -eq 0 ]
+  [ "$output" = "Page 2 of 4 | Rows 8-14 / 23" ]
+  run bash -c 'source "$(dirname "$DT_BIN")/tools/copy.d/picker.bash"; picker_detail_position 22 23 23 7 80'
+  [ "$status" -eq 0 ]
+  [ "$output" = "Page 4 of 4 | Rows 22-23 / 23" ]
+  run bash -c 'source "$(dirname "$DT_BIN")/tools/copy.d/picker.bash"; picker_detail_position 8 14 23 7 24'
+  [ "$status" -eq 0 ]
+  [ "$output" = "Pg 2/4 | Rows 8-14/23" ]
+}
