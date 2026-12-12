@@ -1,6 +1,7 @@
 # Change History: 2026-12-12 — Add current-project numbered clipboard picker with live clipboard matching.
 # Change History: 2026-12-12 — Display recorded commands, output previews and total logical line counts.
 # Change History: 2026-12-12 — Replace stacked previews with aligned single-row tables, shared tt project colors and read-only full detail.
+# Change History: 2026-12-12 — Preview Up/Down moves one screenful at a time, matching Space/b; list navigation remains row-by-row.
 source "$(dirname "${BASH_SOURCE[0]}")/command.bash"
 source "$(dirname "${BASH_SOURCE[0]}")/browser.bash"
 
@@ -117,15 +118,13 @@ picker_detail() (
     printf '\033[H\033[2J'
     sed -n "${offset},${end}p;${end}q" "$wrapped"
     printf '\033[%d;1H' "$((rows-1))"
-    printf '%s\n' "$(picker_cell "Left/Esc: back | Up/Down: scroll | Space/b: page" "$width")"
+    printf '%s\n' "$(picker_cell "Left/Esc: back | Up/Down: page | Space/b: page" "$width")"
     printf '%s' "$(picker_cell "Rows $offset-$end / $total" "$width")"
     picker_key
     case "$key" in
       left|escape|q|Q|eof) return 0;;
-      up) (( offset <= 1 )) || offset=$((offset-1));;
-      down) (( end >= total )) || offset=$((offset+1));;
-      ' ') if (( end < total )); then offset=$((offset+page)); fi;;
-      b) offset=$((offset-page)); (( offset >= 1 )) || offset=1;;
+      up|b) offset=$((offset-page)); (( offset >= 1 )) || offset=1;;
+      down|' ') if (( end < total )); then offset=$((offset+page)); fi;;
     esac
   done
 )

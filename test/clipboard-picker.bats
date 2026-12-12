@@ -69,3 +69,11 @@ setup() {
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf "abc\ndef\n\nxyz")" ]
 }
+
+# Change History: 2026-12-12 — Verify preview arrow keys page forward and backward without changing clipboard.
+@test "detail arrow keys scroll by a full page" {
+  seq 1 40 > "$TMPDIR/detail"
+  run bash -c 'set -euo pipefail; source "$(dirname "$DT_BIN")/tools/copy.d/cache.bash"; init_cache default; source "$(dirname "$DT_BIN")/tools/copy.d/picker.bash"; cols=80; rows=10; printf "\033[B\033[B\033[A\033[D" | picker_detail "$TMPDIR/detail" sample 40 "$scope" project'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Rows 1-7 /"*"Rows 8-14 /"*"Rows 15-21 /"*"Rows 8-14 /"* ]]
+}
