@@ -20,6 +20,7 @@
 #   In-flight captures can finish after cleanup. Logs may contain sensitive data.
 # DEPS: Bash 3.2+, shasum or sha256sum, wc, cat. GUI requires macOS Swift toolchain.
 ### END HELP
+# Change History: 2026-12-12 — Compile GUI with swiftc instead of Swift interpreter to avoid JIT linker failures.
 # Change History: 2026-12-12 — Add native GUI and all-project terminal browsing.
 # Change History: 2026-12-12 — Add dt cb shortcut.
 # Change History: 2026-12-12 — Add scoped DT clipboard inspection and cleanup.
@@ -35,11 +36,12 @@ case "${1:-}" in
     [[ "$#" -eq 1 ]] || { usage >&2; exit 2; }
     init_cache default
     if [[ "$1" == --gui ]]; then
-      if [[ "$(uname -s)" != Darwin ]] || ! command -v swift >/dev/null 2>&1; then
+      if [[ "$(uname -s)" != Darwin ]] || ! command -v swiftc >/dev/null 2>&1; then
         echo "The GUI requires macOS and Swift (Xcode or Command Line Tools). Try dt cb --browse." >&2
         exit 1
       fi
-      exec swift "$(dirname "${BASH_SOURCE[0]}")/copy.d/clipboard-gui.swift" "$root"
+      source "$(dirname "${BASH_SOURCE[0]}")/copy.d/gui-launch.bash"
+      launch_clipboard_gui
     fi
     source "$(dirname "${BASH_SOURCE[0]}")/copy.d/browser.bash"
     if [[ "$1" == --all ]]; then
