@@ -435,3 +435,5 @@ MIT — see `LICENSE`.
 2026-12-12 — Interactive copy and paste output includes a labeled divider and green/red clipboard status; redirected output remains plain. Set `NO_COLOR=1` to disable terminal colors.
 
 2026-12-12 — Interactive previews show the last three nonblank lines, a Captured/Retrieved header with total lines, omitted-line count, colored clipboard status in the bottom divider, and project/slot below. Each preview line is capped at 200 characters. Redirected output has no terminal decoration.
+
+2026-12-12 — Current-project listing includes the last nonblank line as PREVIEW. Interactive capture/replay preview lines and project listings fit the measured terminal width with a four-column right margin. Preview text is sanitized to printable ASCII to avoid wide/control characters affecting layout; full saved and clipboard bytes remain unchanged.

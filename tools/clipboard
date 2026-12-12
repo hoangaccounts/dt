@@ -11,7 +11,7 @@
 #   dt clipboard --all
 #   dt clipboard --browse
 #   dt clipboard --gui
-# DESCRIPTION: Without arguments, list this project's slots with line and byte counts.
+# DESCRIPTION: Without arguments, list this project's slots with line and byte counts and last-line previews.
 #   Give a slot name (including default) to print its saved contents without copying.
 #   --clear removes the default or specified slot; --clear --all removes all slots in this project.
 #   --all lists every project with timestamps, sizes and short previews.
@@ -22,6 +22,7 @@
 #   In-flight captures can finish after cleanup. Logs may contain sensitive data.
 # DEPS: Bash 3.2+, shasum or sha256sum, wc, cat. GUI requires macOS Swift toolchain.
 ### END HELP
+# Change History: 2026-12-12 — Document project tail previews.
 # Change History: 2026-12-12 — Document project line and byte counts.
 # Change History: 2026-12-12 — Document aligned catalog with timestamps and previews.
 # Change History: 2026-12-12 — Keep terminal browser open until q or Enter; accept --browser alias.

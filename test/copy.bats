@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-12 — Verify project preview column and bounded terminal-width listing.
 # Change History: 2026-12-12 — Verify three-line tail and compact redirected output.
 # Change History: 2026-12-12 — Verify noninteractive previews stay plain; correct last-line assertion.
 # Change History: 2026-12-12 — Deduplicate malformed test blocks and verify last-line preview and combined status.
@@ -99,8 +100,8 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   printf external > "$MOCK_CLIPBOARD"
   run "$DT_BIN" clipboard
   [ "$status" -eq 0 ]
-  printf '%s\n' "$output" | grep -E '^build[[:space:]]+1[[:space:]]+6$'
-  printf '%s\n' "$output" | grep -E '^default[[:space:]]+1[[:space:]]+7$'
+  printf '%s\n' "$output" | grep -E '^build[[:space:]]+1[[:space:]]+6[[:space:]]+sample$'
+  printf '%s\n' "$output" | grep -E '^default[[:space:]]+1[[:space:]]+7[[:space:]]+another$'
   run "$DT_BIN" clipboard build
   [ "$status" -eq 0 ]
   [ "$output" = sample ]
@@ -370,10 +371,10 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   printf external > "$MOCK_CLIPBOARD"
   run "$DT_BIN" cb
   [ "$status" -eq 0 ]
-  printf '%s\n' "$output" | grep -E '^SLOT[[:space:]]+LINES[[:space:]]+BYTES$'
-  printf '%s\n' "$output" | grep -E '^build[[:space:]]+3[[:space:]]+12$'
-  printf '%s\n' "$output" | grep -E '^default[[:space:]]+1[[:space:]]+4$'
-  printf '%s\n' "$output" | grep -E '^empty[[:space:]]+0[[:space:]]+0$'
+  printf '%s\n' "$output" | grep -E '^SLOT[[:space:]]+LINES[[:space:]]+BYTES[[:space:]]+PREVIEW$'
+  printf '%s\n' "$output" | grep -E '^build[[:space:]]+3[[:space:]]+12[[:space:]]+last$'
+  printf '%s\n' "$output" | grep -E '^default[[:space:]]+1[[:space:]]+4[[:space:]]+one$'
+  printf '%s\n' "$output" | grep -E '^empty[[:space:]]+0[[:space:]]+0[[:space:]]+\(empty\)$'
   [ "$(cat "$MOCK_CLIPBOARD")" = external ]
 }
 
@@ -724,4 +725,16 @@ start\nend\n'* ]]
   [[ "$output" != *$'\033'* ]]
   [[ "$output" != *"DT capture"* ]]
   [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 3 ]
+}
+
+@test "project listing fits supplied width and uses last nonblank line" {
+  capture $'earlier\n01234567890123456789012345678901234567890123456789\n\n' build
+  run bash -c 'set -euo pipefail; source "$(dirname "$DT_BIN")/tools/copy.d/cache.bash"; init_cache default; list_slots 40'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"012345"* && "$output" == *"..."* ]]
+  [[ "$output" != *"earlier"* ]]
+  printf '%s\n' "$output" | LC_ALL=C awk 'length($0)>40 {exit 1}'
+  run bash -c 'set -euo pipefail; source "$(dirname "$DT_BIN")/tools/copy.d/cache.bash"; init_cache default; list_slots 100'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"01234567890123456789012345678901234567890123456789"* ]]
 }

@@ -107,3 +107,5 @@
 - Separate interactive capture and replay output from the shell command with a blank line, labeled divider, and green success/red failure status. Honor `NO_COLOR` and dumb terminals; keep redirected output unchanged.
 
 - Refine copy/paste previews with three tail lines and Captured/Retrieved headers; put clipboard result in the closing divider.
+
+- Add project clipboard listing previews and adapt terminal capture/replay preview width to the live terminal with a four-column margin.

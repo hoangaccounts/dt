@@ -1,3 +1,4 @@
+# Change History: 2026-12-12 — Current-project tail preview column; terminal-width-aware truncation with four-column margin.
 # Change History: 2026-12-12 — Captured/retrieved headers, three-line tail, hidden count and clipboard closing divider.
 # Change History: 2026-12-12 — Separate interactive output from the command with a labeled divider and colored status.
 # Change History: 2026-12-12 — Show only last nonblank line and a single combined clipboard status.
@@ -81,29 +82,85 @@ require_capture() {
   fi
 }
 
+# Leave four columns of breathing room; query the live terminal after resize.
+preview_columns() {
+  local cols=0 dimensions
+  if [[ -t 1 || -t 2 ]]; then
+    # Command substitutions redirect stdout, so try the original terminal on
+    # stderr or /dev/tty as well.
+    if dimensions="$(stty size </dev/tty 2>/dev/null)" && [[ "$dimensions" =~ ^[0-9]+[[:space:]]+([0-9]+)$ ]]; then
+      cols="${BASH_REMATCH[1]}"
+    else
+      cols="$(tput cols 2>/dev/null)" || cols=0
+    fi
+  fi
+  [[ "$cols" =~ ^[0-9]{1,5}$ ]] || cols=0
+  (( cols > 0 )) || cols=80
+  if (( cols > 4 )); then printf '%s\n' "$((cols-4))"; else printf '1\n'; fi
+}
+
+# Use printable ASCII in bounded terminal previews, as in the global catalog.
+# Normalize UTF-8 nonbreaking spaces before sanitizing other non-ASCII bytes.
+last_preview_line() {
+  local limit="$1"
+  LC_ALL=C awk -v limit="$limit" '
+    /[^[:space:]]/ {
+      line = $0
+      gsub(/\302\240/, " ", line)
+      gsub(/\t/, " ", line)
+      gsub(/[^[:print:]]/, "?", line)
+      if (line ~ /[^ ]/) last = line
+    }
+    END {
+      if (last == "") last = NR == 0 ? "(empty)" : "(blank)"
+      if (length(last) > limit) last = limit > 3 ? substr(last, 1, limit-3) "..." : substr("...", 1, limit)
+      print last
+    }
+  '
+}
+
 list_slots() {
-  printf 'Project: %s\n' "$scope"
-  local file name size lines width=4
-  local -a files
-  files=()
+  local file name size lines width=4 lw=5 bw=5 i cols="${1:-0}"
+  local -a files names sizes counts
+  files=(); names=(); sizes=(); counts=()
   for file in "$dir"/*.log; do
     [[ -e "$file" || -L "$file" ]] || continue
     safe_log "$file"
     name="${file##*/}"
     name="${name%.log}"
+    size="$(wc -c < "$file" | tr -d '[:space:]')"
+    lines="$(awk 'END {print NR+0}' < "$file")"
     (( ${#name} <= width )) || width="${#name}"
-    files+=("$file")
+    (( ${#lines} <= lw )) || lw="${#lines}"
+    (( ${#size} <= bw )) || bw="${#size}"
+    files+=("$file"); names+=("$name"); sizes+=("$size"); counts+=("$lines")
   done
+  if [[ "$cols" == 0 ]]; then
+    if [[ -t 1 ]]; then cols="$(preview_columns)"; else cols=80; fi
+  fi
+  # Keep metadata compact; use all remaining columns for the preview.
+  (( width <= 24 )) || width=24
+  while (( width+lw+bw+6+7 > cols && width > 4 )); do width=$((width-1)); done
+  local vw=$((cols-width-lw-bw-6))
+  printf 'Project: %s\n' "$scope" | LC_ALL=C awk -v n="$cols" '{if(length($0)>n && n>3) print substr($0,1,n-3) "..."; else print substr($0,1,n)}'
   if [[ -z "${files[0]:-}" ]]; then
     printf 'No saved captures.\n'
     return 0
   fi
-  printf '\n%-*s  %12s  %12s\n' "$width" SLOT LINES BYTES
-  for file in "${files[@]}"; do
-    name="${file##*/}"
-    size="$(wc -c < "$file" | tr -d '[:space:]')"
-    lines="$(awk 'END {print NR+0}' < "$file")"
-    printf '%-*s  %12s  %12s\n' "$width" "${name%.log}" "$lines" "$size"
+  if (( vw < 7 )); then
+    # Extremely narrow terminals cannot fit four useful columns.
+    for i in "${!files[@]}"; do
+      printf '%s %sL %sB\n' "${names[$i]}" "${counts[$i]}" "${sizes[$i]}" | LC_ALL=C awk -v n="$cols" '{if(length($0)>n && n>3) print substr($0,1,n-3) "..."; else print substr($0,1,n)}'
+    done
+    return 0
+  fi
+  local format='%-*s  %*s  %*s  %s\n'
+  printf '\n'
+  printf "$format" "$width" SLOT "$lw" LINES "$bw" BYTES PREVIEW
+  for i in "${!files[@]}"; do
+    name="${names[$i]}"
+    if (( ${#name} > width )); then name="${name:0:$((width-3))}..."; fi
+    printf "$format" "$width" "$name" "$lw" "${counts[$i]}" "$bw" "${sizes[$i]}" "$(last_preview_line "$vw" < "${files[$i]}")"
   done
 }
 
@@ -136,9 +193,10 @@ copy_to_clipboard() {
 
 # Count all logical lines; preview only the last three nonblank lines.
 show_capture_preview() {
-  local status="$1" operation="$2" accent="" muted="" reset="" interactive=0
+  local status="$1" operation="$2" accent="" muted="" reset="" interactive=0 limit=200
   if [[ -t 1 ]]; then
     interactive=1
+    limit="$(preview_columns)"
     if [[ -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
       muted=$'\033[2m'
       reset=$'\033[0m'
@@ -151,15 +209,19 @@ show_capture_preview() {
   fi
   DT_PREVIEW_STATUS="$status" DT_PREVIEW_OPERATION="$operation" \
     DT_PREVIEW_SCOPE="${scope##*/}" DT_PREVIEW_SLOT="$slot" \
-    DT_PREVIEW_INTERACTIVE="$interactive" DT_PREVIEW_ACCENT="$accent" \
-    DT_PREVIEW_MUTED="$muted" DT_PREVIEW_RESET="$reset" awk '
+    DT_PREVIEW_INTERACTIVE="$interactive" DT_PREVIEW_LIMIT="$limit" DT_PREVIEW_ACCENT="$accent" \
+    DT_PREVIEW_MUTED="$muted" DT_PREVIEW_RESET="$reset" LC_ALL=C awk '
+    BEGIN { limit = ENVIRON["DT_PREVIEW_LIMIT"] + 0 }
+    function fit(s, n) { return length(s) <= n ? s : (n > 3 ? substr(s,1,n-3) "..." : substr("...",1,n)) }
     /[^[:space:]]/ {
       line = $0
+      gsub(/\302\240/, " ", line)
       gsub(/\t/, " ", line)
-      gsub(/[[:cntrl:]]/, "?", line)
+      gsub(/[^[:print:]]/, "?", line)
+      if (line !~ /[^ ]/) next
       pos = count % 3
-      clipped[pos] = length(line) > 200
-      tail[pos] = clipped[pos] ? substr(line, 1, 197) "..." : line
+      clipped[pos] = length(line) > limit
+      tail[pos] = fit(line, limit)
       count++
     }
     END {
@@ -176,17 +238,20 @@ show_capture_preview() {
       reset = ENVIRON["DT_PREVIEW_RESET"]
       interactive = ENVIRON["DT_PREVIEW_INTERACTIVE"] == "1"
       if (interactive) {
-        printf "\n%s── %s · %d %s total", muted, ENVIRON["DT_PREVIEW_OPERATION"], NR, (NR == 1 ? "line" : "lines")
-        if (anyclip) printf " · preview clipped"
-        printf " ──────%s\n", reset
-        if (hidden > 0) printf "%s... %d %s hidden%s\n", muted, hidden, (hidden == 1 ? "line" : "lines"), reset
+        header = sprintf("%s · %d %s total", ENVIRON["DT_PREVIEW_OPERATION"], NR, (NR == 1 ? "line" : "lines"))
+        if (anyclip && length(header)+23 < limit) header = header " · preview clipped"
+        # The decoration uses single-column glyphs; reserve eight columns.
+        if (limit >= 16) printf "\n%s── %s ────%s\n", muted, fit(header, limit-8), reset
+        else printf "\n%s%s%s\n", muted, fit(ENVIRON["DT_PREVIEW_OPERATION"],limit), reset
+        if (hidden > 0) printf "%s%s%s\n", muted, fit(sprintf("... %d %s hidden",hidden,(hidden == 1 ? "line" : "lines")),limit), reset
       }
       if (shown == 0) print (NR == 0 ? "(empty capture)" : "(blank capture)")
       for (i = count - shown; i < count; i++) print tail[i % 3]
       if (interactive) {
         symbol = status == "Copied to clipboard" ? "✓ " : "✗ "
-        printf "%s── %s%s%s%s%s ──────%s\n", muted, reset, accent, symbol, status, muted, reset
-        printf "%s%s%s\n\n", muted, destination, reset
+        if (limit >= 32) printf "%s── %s%s%s%s%s%s ────%s\n", muted, reset, accent, symbol, status, reset, muted, reset
+        else printf "%s%s%s\n", accent, fit(status,limit), reset
+        printf "%s%s%s\n\n", muted, fit(destination,limit), reset
       } else {
         printf "%s · %s · %d total %s", status, destination, NR, (NR == 1 ? "line" : "lines")
         if (hidden > 0) printf " · %d hidden", hidden
