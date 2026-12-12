@@ -6,22 +6,27 @@
 # RUN_WITHOUT_ARGS: always
 # SYNOPSIS: dt clipboard
 #   dt clipboard [slot]
+#   dt clipboard --list
 #   dt clipboard --clear [slot]
 #   dt clipboard --clear --all
 #   dt clipboard --all
 #   dt clipboard --browse
 #   dt clipboard --gui
-# DESCRIPTION: Without arguments, list this project's slots with line and byte counts and last-line previews.
+# DESCRIPTION: Without arguments in a terminal, select a current-project capture, newest first.
+#   Number + Enter or arrow keys + Enter copies and exits; Esc or q cancels.
+#   A clipboard marker identifies the newest saved capture matching actual clipboard contents.
+#   --list or redirected invocation lists this project's slots without changing clipboard.
 #   Give a slot name (including default) to print its saved contents without copying.
 #   --clear removes the default or specified slot; --clear --all removes all slots in this project.
 #   --all lists every project with timestamps, sizes and short previews.
 #   --browse repeatedly selects captures to display and copy.
 #   Enter or q exits the browser; --browser is an alias for --browse.
 #   --gui launches a native macOS browser with previews and a Copy button.
-# SAFETY: Cleanup and inspection never change the system clipboard; explicit Copy or --browse does.
+# SAFETY: Cleanup and inspection never change the system clipboard; choosing a capture or explicit Copy does.
 #   In-flight captures can finish after cleanup. Logs may contain sensitive data.
 # DEPS: Bash 3.2+, shasum or sha256sum, wc, cat. GUI requires macOS Swift toolchain.
 ### END HELP
+# Change History: 2026-12-12 — Default to an interactive current-project picker on a terminal; preserve --list and redirected listing.
 # Change History: 2026-12-12 — Document project tail previews.
 # Change History: 2026-12-12 — Document project line and byte counts.
 # Change History: 2026-12-12 — Document aligned catalog with timestamps and previews.
@@ -60,7 +65,12 @@ case "${1:-}" in
   ""|--list)
     [[ "$#" -le 1 ]] || { usage >&2; exit 2; }
     init_cache default
-    list_slots ;;
+    if [[ "$#" -eq 0 && -t 0 && -t 1 ]]; then
+      source "$(dirname "${BASH_SOURCE[0]}")/copy.d/picker.bash"
+      project_picker
+    else
+      list_slots
+    fi ;;
   --clear)
     [[ "$#" -le 2 ]] || { usage >&2; exit 2; }
     if [[ "${2:-}" == --all ]]; then

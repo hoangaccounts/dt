@@ -1,0 +1,124 @@
+# Change History: 2026-12-12 — Add current-project numbered clipboard picker, newest first, with live clipboard matching and bounded previews.
+# Sourced after cache.bash.
+project_picker() (
+  local name file i current=-1 selected=0 offset=0 page=8 cols=80 rows=24
+  local dimensions key suffix digits="" message="" snapshot clipboard_snapshot
+  local color="" reset="" green="" inverse="" result
+  local -a paths names previews
+  paths=(); names=(); previews=()
+  # Slot names are validated before use; ls sorts by the actual filesystem mtime.
+  while IFS= read -r name; do
+    [[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\.log$ ]] || continue
+    file="$dir/$name"
+    [[ -f "$file" && ! -L "$file" && -O "$file" ]] || continue
+    paths+=("$file"); names+=("${name%.log}")
+  done < <(cd "$dir" && LC_ALL=C ls -1td -- *.log 2>/dev/null)
+  if [[ -z "${paths[0]:-}" ]]; then
+    printf 'No saved captures in this project.\n'
+    return 0
+  fi
+  clipboard_snapshot="$(mktemp "$root/.picker.XXXXXXXX")" || return 1
+  snapshot=""
+  trap 'rm -f -- "$clipboard_snapshot"; if [[ -n "$snapshot" ]]; then rm -f -- "$snapshot"; fi' EXIT
+  if command -v pbpaste >/dev/null 2>&1 && pbpaste > "$clipboard_snapshot" 2>/dev/null; then
+    for i in "${!paths[@]}"; do
+      if cmp -s "$clipboard_snapshot" "${paths[$i]}"; then
+        current="$i"; selected="$i"; break
+      fi
+    done
+  fi
+  if dimensions="$(stty size <&0 2>/dev/null)" && [[ "$dimensions" =~ ^([0-9]+)[[:space:]]+([0-9]+)$ ]]; then
+    rows="${BASH_REMATCH[1]}"; cols="${BASH_REMATCH[2]}"
+  fi
+  (( cols > 0 )) || cols=80
+  (( rows > 0 )) || rows=24
+  page=$(( (rows-5)/2 ))
+  (( page >= 1 )) || page=1
+  local limit=$((cols-4))
+  (( limit >= 1 )) || limit=1
+  for i in "${!paths[@]}"; do
+    previews+=("$(last_preview_line "$limit" < "${paths[$i]}")") || return 1
+  done
+  if [[ -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
+    green=$'\033[1;32m'; inverse=$'\033[7m'; reset=$'\033[0m'
+  fi
+  # Dumb terminals still get a numbered menu without escape sequences.
+  if [[ "${TERM:-dumb}" == dumb ]]; then
+    for i in "${!paths[@]}"; do
+      color=""
+      [[ "$i" != "$current" ]] || color=" [clipboard]"
+      printf '%d. %s%s\n   %s\n' "$((i+1))" "${names[$i]}" "$color" "${previews[$i]}"
+    done
+    printf 'Number to copy (Enter to cancel): '
+    IFS= read -r digits || return 0
+    [[ -n "$digits" ]] || return 0
+    [[ "$digits" =~ ^[1-9][0-9]{0,8}$ ]] && (( digits <= ${#paths[@]} )) || { echo 'Invalid selection.' >&2; return 2; }
+    selected=$((digits-1))
+  else
+    printf '\033[?1049h\033[?25l'
+    trap 'printf "\033[?25h\033[?1049l"; rm -f -- "$clipboard_snapshot"; if [[ -n "$snapshot" ]]; then rm -f -- "$snapshot"; fi' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+    while true; do
+      (( selected >= offset )) || offset="$selected"
+      (( selected < offset+page )) || offset=$((selected-page+1))
+      printf '\033[H\033[2JClipboard History (newest first)\n\n'
+      local end=$((offset+page)) marker label line
+      (( end <= ${#paths[@]} )) || end=${#paths[@]}
+      for ((i=offset;i<end;i++)); do
+        marker=" "; color=""
+        if [[ "$i" == "$selected" ]]; then marker=">"; color="$inverse"; fi
+        label="$marker $((i+1)). ${names[$i]}"
+        if [[ "$i" == "$current" ]]; then
+          # Put the current marker first so it survives narrow terminals.
+          label="$marker $((i+1)). [clipboard] ${names[$i]}"
+          color="$green$color"
+        fi
+        printf '%s%s%s\n' "$color" "${label:0:cols}" "$reset"
+        printf '   %s\n' "${previews[$i]}"
+      done
+      printf '\nUp/Down | Number + Enter | Enter: copy | Esc/q: quit\n'
+      if [[ -n "$digits" ]]; then printf 'Number: %s\n' "$digits"; else printf '%s\n' "$message"; fi
+      message=""
+      IFS= read -rsn1 key || return 0
+      case "$key" in
+        q|Q) return 0 ;;
+        $'\033')
+          suffix=""
+          if IFS= read -rsn1 -t 1 suffix && [[ "$suffix" == '[' || "$suffix" == O ]] && IFS= read -rsn1 -t 1 key; then
+            digits=""
+            case "$key" in
+              A) (( selected == 0 )) || selected=$((selected-1)) ;;
+              B) (( selected+1 >= ${#paths[@]} )) || selected=$((selected+1)) ;;
+            esac
+          else
+            return 0
+          fi ;;
+        [0-9]) if (( ${#digits} < 9 )); then digits="$digits$key"; fi ;;
+        $'\177'|$'\b') digits="${digits%?}" ;;
+        "")
+          if [[ -n "$digits" ]]; then
+            if [[ "$digits" =~ ^[1-9][0-9]{0,8}$ ]] && (( digits <= ${#paths[@]} )); then
+              selected=$((digits-1))
+            else
+              digits=""; message="Invalid number. Try again."; continue
+            fi
+          fi
+          break ;;
+      esac
+    done
+    printf '\033[?25h\033[?1049l'
+    trap 'rm -f -- "$clipboard_snapshot"; if [[ -n "$snapshot" ]]; then rm -f -- "$snapshot"; fi' EXIT
+  fi
+  file="${paths[$selected]}"
+  safe_log "$file"
+  snapshot="$(mktemp "$root/.picker.XXXXXXXX")" || return 1
+  if ! cat "$file" > "$snapshot"; then
+    echo 'Capture no longer available.' >&2; return 1
+  fi
+  if ! command -v pbcopy >/dev/null 2>&1 || ! pbcopy < "$snapshot"; then
+    echo 'Clipboard copy failed; capture remains saved.' >&2; return 1
+  fi
+  printf '%sCopied to clipboard: %s%s\n' "$green" "${names[$selected]}" "$reset"
+)
