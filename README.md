@@ -423,3 +423,5 @@ MIT — see `LICENSE`.
 2026-12-12 — GUI Delete removes one selected saved capture after confirmation, including legacy captures. The browser refreshes after deletion; the system clipboard is not changed. If the capture changed since loading the catalog, deletion is refused until refreshed.
 
 2026-12-12 — Cross-project terminal catalogs display aligned project, slot, local last-modified timestamp, byte count and up to 40 characters of single-line preview (shorter in narrow terminals). Preview sanitization affects display only; selecting a capture still copies the full saved output.
+
+2026-12-12 — Terminal clipboard previews fill remaining live terminal columns, including widths beyond 40 characters. Non-terminal output retains a 40-character preview; the full saved capture is unchanged.

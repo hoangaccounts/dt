@@ -95,3 +95,5 @@
 - Format terminal clipboard catalogs as aligned columns, with local modification timestamps, byte sizes and bounded sanitized previews. Preserve full output on copy and fit narrower terminals where practical.
 
 - Match the clipboard preview title to the sidebar project heading typography (20-point bold).
+
+- Expand clipboard catalog previews to the actual available terminal width, measuring tty dimensions before falling back to tput. Retain the bounded preview for redirected output.

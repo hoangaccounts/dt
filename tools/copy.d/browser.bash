@@ -1,3 +1,4 @@
+// Change History: 2026-12-12 — Let preview consume available terminal width; prefer live tty dimensions.
 # Change History: 2026-12-12 — Align global catalog columns and show local modification timestamps and bounded one-line previews.
 # Change History: 2026-12-12 — Repeat terminal selection until explicit exit; refresh catalog between selections.
 # Change History: 2026-12-12 — Keep interactive cleanup in a subshell; correct legacy label and support empty catalogs under Bash 3.2.
@@ -61,7 +62,7 @@ capture_timestamp() {
 
 show_captures() {
   local i name size project stamp snippet file
-  local pw=7 sw=4 bw=5 nw=3 vw=40 cols=0
+  local pw=7 sw=4 bw=5 nw=3 vw=40 cols="${1:-0}" dimensions
   local LC_ALL=C
   local -a projects slots sizes
   if [[ -z "${capture_paths[0]:-}" ]]; then
@@ -87,15 +88,20 @@ show_captures() {
   (( sw <= 18 )) || sw=18
   local count="${#capture_paths[@]}"
   (( ${#count} <= nw )) || nw="${#count}"
-  if [[ -t 1 ]]; then
-    cols="$(tput cols 2>/dev/null)" || cols=0
+  if [[ "$cols" == 0 && -t 1 ]]; then
+    # Query the terminal itself first; tput can report a stale/default width.
+    if dimensions="$(stty size <&1 2>/dev/null)" && [[ "$dimensions" =~ ^[0-9]+[[:space:]]+([0-9]+)$ ]]; then
+      cols="${BASH_REMATCH[1]}"
+    else
+      cols="$(tput cols 2>/dev/null)" || cols=0
+    fi
   fi
   if [[ "$cols" =~ ^[0-9]{1,5}$ ]] && (( cols > 0 )); then
     # Five two-space separators. Preserve timestamp and byte count.
     while (( nw+pw+sw+16+bw+10+12 > cols && pw > 10 )); do pw=$((pw-1)); done
     while (( nw+pw+sw+16+bw+10+12 > cols && sw > 7 )); do sw=$((sw-1)); done
     local available=$((cols-nw-pw-sw-16-bw-10))
-    if (( available < vw )); then vw="$available"; fi
+    vw="$available"
     (( vw >= 7 )) || vw=7
   fi
   local format='%*s  %-*s  %-*s  %-16s  %*s  %s\n'

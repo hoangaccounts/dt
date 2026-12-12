@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-12 — Verify wide terminal previews expand beyond 40 characters and remain within the measured width.
 # Change History: 2026-12-12 — Test aligned catalog timestamps, bounded previews and safe control-character rendering.
 # Change History: 2026-12-12 — Test repeated menu selection, invalid input, quit and cleanup.
 # Change History: 2026-12-12 — Exercise terminal browser copy and cleanup, including clipboard failure.
@@ -298,4 +299,15 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   [[ "$output" != *$'\033'* ]]
   printf '%s\n' "$output" | grep -E '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}'
   [ "$(cat "$MOCK_CLIPBOARD")" = external ]
+}
+
+@test "wide terminal previews use all remaining columns" {
+  capture '01234567890123456789012345678901234567890123456789' build
+  run bash -c 'set -euo pipefail; source "$(dirname "$DT_BIN")/tools/copy.d/cache.bash"; init_cache default; source "$(dirname "$DT_BIN")/tools/copy.d/browser.bash"; collect_captures; show_captures 160'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"01234567890123456789012345678901234567890123456789"* ]]
+  run bash -c 'set -euo pipefail; source "$(dirname "$DT_BIN")/tools/copy.d/cache.bash"; init_cache default; source "$(dirname "$DT_BIN")/tools/copy.d/browser.bash"; collect_captures; show_captures 80'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"..."* ]]
+  printf '%s\n' "$output" | awk 'length($0)>80 {exit 1}'
 }
