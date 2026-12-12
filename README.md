@@ -431,3 +431,5 @@ MIT — see `LICENSE`.
 2026-12-12 — Current-project clipboard listing now shows aligned line and byte counts; an unterminated last line counts as a line.
 
 2026-12-12 — Reduce copy and paste console output to a last-line preview and one combined status line.
+
+2026-12-12 — Interactive copy and paste output includes a labeled divider and green/red clipboard status; redirected output remains plain. Set `NO_COLOR=1` to disable terminal colors.

@@ -103,3 +103,5 @@
 - Show aligned SLOT, LINES and BYTES columns in the current-project clipboard listing, counting unterminated final lines consistently with capture previews.
 
 - Show only the last nonblank line (up to 200 characters) for copy and paste, with one combined clipboard status, slot, total/hidden counts and clipping indicator. Repair duplicated clipboard regression test blocks.
+
+- Separate interactive capture and replay output from the shell command with a blank line, labeled divider, and green success/red failure status. Honor `NO_COLOR` and dumb terminals; keep redirected output unchanged.

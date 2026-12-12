@@ -1,3 +1,4 @@
+# Change History: 2026-12-12 — Separate interactive output from the command with a labeled divider and colored status.
 # Change History: 2026-12-12 — Show only last nonblank line and a single combined clipboard status.
 # Change History: 2026-12-12 — Display aligned logical line and byte counts for project captures.
 # Change History: 2026-12-12 — Shared bounded console preview and successful clipboard confirmation.
@@ -133,8 +134,23 @@ copy_to_clipboard() {
 }
 
 # Count logical lines and retain only the last nonblank preview.
+# Style interactive terminals only; piped/redirected output remains plain.
 show_capture_preview() {
-  DT_PREVIEW_STATUS="$1" DT_PREVIEW_SCOPE="${scope##*/}" DT_PREVIEW_SLOT="$slot" awk '
+  local status="$1" accent="" muted="" reset=""
+  if [[ -t 1 ]]; then
+    if [[ -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
+      muted=$'\033[2m'
+      reset=$'\033[0m'
+      if [[ "$status" == "Copied to clipboard" ]]; then
+        accent=$'\033[1;32m'
+      else
+        accent=$'\033[1;31m'
+      fi
+    fi
+    printf '\n%s── DT capture ──────────────────────────────%s\n' "$muted" "$reset"
+  fi
+  DT_PREVIEW_STATUS="$status" DT_PREVIEW_SCOPE="${scope##*/}" DT_PREVIEW_SLOT="$slot" \
+    DT_PREVIEW_ACCENT="$accent" DT_PREVIEW_MUTED="$muted" DT_PREVIEW_RESET="$reset" awk '
     /[^[:space:]]/ {
       line = $0
       gsub(/\t/, " ", line)
@@ -147,11 +163,12 @@ show_capture_preview() {
       if (found) print last
       else if (NR == 0) print "(empty capture)"
       else print "(blank capture)"
-      printf "%s · %s/%s · %d total %s", ENVIRON["DT_PREVIEW_STATUS"], ENVIRON["DT_PREVIEW_SCOPE"], ENVIRON["DT_PREVIEW_SLOT"], NR, (NR == 1 ? "line" : "lines")
+      reset = ENVIRON["DT_PREVIEW_RESET"]
+      printf "%s%s%s%s · %s/%s · %d total %s", ENVIRON["DT_PREVIEW_ACCENT"], ENVIRON["DT_PREVIEW_STATUS"], reset, ENVIRON["DT_PREVIEW_MUTED"], ENVIRON["DT_PREVIEW_SCOPE"], ENVIRON["DT_PREVIEW_SLOT"], NR, (NR == 1 ? "line" : "lines")
       hidden = NR - (found ? 1 : 0)
       if (hidden > 0) printf " · %d hidden", hidden
       if (clipped) printf " · preview clipped"
-      printf "\n"
+      printf "%s\n", reset
     }
   '
 }

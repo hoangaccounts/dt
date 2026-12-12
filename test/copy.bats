@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-12 — Verify noninteractive previews stay plain; correct last-line assertion.
 # Change History: 2026-12-12 — Deduplicate malformed test blocks and verify last-line preview and combined status.
 # Change History: 2026-12-12 — Verify project listing line and byte counts, including empty and unterminated captures.
 # Change History: 2026-12-12 — Verify compact previews, full-byte preservation, hidden line counts and clipboard confirmation.
@@ -324,7 +325,7 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   seq 1 12 > "$TMPDIR/input"
   run bash -c '"$DT_BIN" c build < "$TMPDIR/input"'
   [ "$status" -eq 0 ]
-  [[ "$output" == * ]]
+  [[ "$output" == $'12\n'* ]]
   [[ "$output" == *"11 hidden"* ]]
   [[ "$output" == *"12 total lines"* ]]
   [[ "$output" == *"Copied to clipboard"* ]]
@@ -385,5 +386,14 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   cmp "$TMPDIR/input" "$MOCK_CLIPBOARD"
   run "$DT_BIN" v build
   [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 2 ]
+}
+
+@test "redirected capture output remains plain with no terminal decoration" {
+  run bash -c 'printf "one\ntwo\n" | TERM=xterm-256color "$DT_BIN" c build'
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'two\n'* ]]
+  [[ "$output" != *$'\033'* ]]
+  [[ "$output" != *"DT capture"* ]]
   [ "$(printf '%s\n' "$output" | wc -l | tr -d '[:space:]')" -eq 2 ]
 }
