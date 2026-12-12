@@ -1,3 +1,4 @@
+# Change History: 2026-12-12 — Explicit preview and full clipboard counts in one footer; compact fallback on narrow terminals.
 # Change History: 2026-12-12 — Simplify interactive previews to two plain dividers and one clipboard footer with slot and shown/total lines.
 # Change History: 2026-12-12 — Current-project tail preview column; terminal-width-aware truncation with four-column margin.
 # Change History: 2026-12-12 — Captured/retrieved headers, three-line tail, hidden count and clipboard closing divider.
@@ -249,14 +250,34 @@ show_capture_preview() {
       if (interactive) {
         printf "%s%s%s\n", muted, divider, reset
         success = status == "Copied to clipboard"
-        label = success ? "Copied" : "Copy failed"
+        label = success ? sprintf("Copied all %d %s to clipboard", NR, (NR == 1 ? "line" : "lines")) : "Clipboard copy failed"
         symbol = success ? "✓ " : "✗ "
-        metadata = sprintf("%s · last %d of %d lines", ENVIRON["DT_PREVIEW_SLOT"], shown, NR)
-        if (limit >= length(label) + 4) {
-          available = limit - length(label) - 3
-          printf "%s%s%s%s %s%s%s\n\n", accent, symbol, label, reset, muted, fit(metadata, available), reset
+        preview = sprintf("Preview: last %d %s", shown, (shown == 1 ? "line" : "lines"))
+        if (shown == 0) preview = "Preview: empty"
+        slotname = ENVIRON["DT_PREVIEW_SLOT"]
+        # Measure ASCII text plus the single-column separator and checkmark.
+        # Shorten only the preview/slot when space is limited; preserve copy status.
+        fullwidth = length(preview) + 3 + 2 + length(label) + 3 + length(slotname)
+        if (fullwidth <= limit) {
+          printf "%s%s · %s%s%s%s%s · %s%s\n\n", muted, preview, accent, symbol, label, reset, muted, slotname, reset
+        } else if (length(label) + 2 <= limit) {
+          available = limit - length(label) - 2
+          if (available >= 7) {
+            shortlabel = sprintf("Last %d", shown)
+            if (length(shortlabel) + 3 <= available) {
+              printf "%s%s · %s%s%s%s", muted, shortlabel, accent, symbol, label, reset
+              available -= length(shortlabel) + 3
+            } else {
+              printf "%s%s%s%s", accent, symbol, label, reset
+            }
+            if (available >= 5) printf "%s · %s%s", muted, fit(slotname, available-3), reset
+            printf "\n\n"
+          } else {
+            printf "%s%s%s%s\n\n", accent, symbol, label, reset
+          }
         } else {
-          printf "%s%s%s\n\n", accent, fit(label,limit), reset
+          compact = success ? sprintf("Copied %d %s", NR, (NR == 1 ? "line" : "lines")) : "Copy failed"
+          printf "%s%s%s\n\n", accent, fit(compact,limit), reset
         }
       } else {
         printf "%s · %s · %d total %s", status, destination, NR, (NR == 1 ? "line" : "lines")

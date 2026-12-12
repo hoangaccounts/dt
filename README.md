@@ -439,3 +439,5 @@ MIT — see `LICENSE`.
 2026-12-12 — Current-project listing includes the last nonblank line as PREVIEW. Interactive capture/replay preview lines and project listings fit the measured terminal width with a four-column right margin. Preview text is sanitized to printable ASCII to avoid wide/control characters affecting layout; full saved and clipboard bytes remain unchanged.
 
 2026-12-12 — Interactive copy and replay now show three tail lines between plain dividers, followed by a single colored clipboard footer (slot and last N of total lines). No redundant header, hidden-line row, or project path.
+
+2026-12-12 — Interactive footer distinguishes the preview from the full clipboard copy: `Preview: last 3 lines · ✓ Copied all 31 lines to clipboard · build`. Narrow terminals use shorter wording.

@@ -111,3 +111,5 @@
 - Add project clipboard listing previews and adapt terminal capture/replay preview width to the live terminal with a four-column margin.
 
 - Simplify interactive copy/replay display to plain dividers around the preview and a single clipboard status footer with slot and shown/total counts.
+
+- Clarify the interactive footer with separate preview and complete clipboard line counts and slot name; retain width-aware fallbacks.
