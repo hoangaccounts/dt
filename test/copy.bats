@@ -97,7 +97,9 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   printf external > "$MOCK_CLIPBOARD"
   run "$DT_BIN" clipboard
   [ "$status" -eq 0 ]
-  printf '%s\n' "$output" | grep -E '^build[[:space:]]+1[[:space:]]+6  printf '%s\n' "$output" | grep -E '^default[[:space:]]+1[[:space:]]+7  run "$DT_BIN" clipboard build
+  printf '%s\n' "$output" | grep -E '^build[[:space:]]+1[[:space:]]+6$'
+  printf '%s\n' "$output" | grep -E '^default[[:space:]]+1[[:space:]]+7$'
+  run "$DT_BIN" clipboard build
   [ "$status" -eq 0 ]
   [ "$output" = sample ]
   [ "$(cat "$MOCK_CLIPBOARD")" = external ]
