@@ -99,3 +99,21 @@ setup() {
   run bash "$TOOL" resolve
   [ "$output" = '🟣 ChaChing' ]
 }
+
+# Change History: 2026-12-12 — Verify stale installed resolver refresh and clean redirected output.
+@test "color change upgrades the installed resolver without sourcing zsh" {
+  run bash "$TOOL" install --yes
+  [ "$status" -eq 0 ]
+  printf '#!/bin/bash\nprintf "old title\\n"\n' > "$HOME/.dt/tab-title/tool"
+  run bash "$TOOL" color purple
+  [ "$status" -eq 0 ]
+  [ "$output" = 'Saved: 🟣 repo' ]
+  cmp "$TOOL" "$HOME/.dt/tab-title/tool"
+  run bash "$HOME/.dt/tab-title/tool" resolve
+  [ "$output" = '🟣 repo' ]
+}
+@test "redirected Apple Terminal color command emits no escape sequences" {
+  run env TERM_PROGRAM=Apple_Terminal bash "$TOOL" color blue
+  [ "$status" -eq 0 ]
+  [ "$output" = 'Saved: 🔵 repo' ]
+}

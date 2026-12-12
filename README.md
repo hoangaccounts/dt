@@ -351,6 +351,7 @@ Works with local interactive Zsh sessions in Apple Terminal; uses OSC 1 to chang
 
 Change History: 2026-12-12 — Added automatic Git-project tab titles, local overrides and reversible Zsh setup.
 2026-12-12 — Centralized assignments, added color picker/list, and reserved white for overflow after eight nonwhite colors.
+2026-12-12 — Color, rename and reset commands update the current Apple Terminal tab directly and refresh an existing installed resolver, without sourcing the shell configuration.
 
 ---
 

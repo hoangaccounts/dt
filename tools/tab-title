@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# VERSION: 0.2.1
+# VERSION: 0.2.2
 # SUMMARY: Automatically label macOS Terminal tabs by Git project.
 # TAGS: shell, env
 # ALIASES: tt
@@ -19,12 +19,13 @@
 #   Set a custom title inside each repository; outside Git use the current directory name.
 #   Titles are local to each checkout and machine, never written into repositories.
 #   No background color changes, administrator permissions, or Homebrew.
-# DEPS: Bash 3.2+, Zsh, Git, shasum, awk, tr
+# DEPS: Bash 3.2+, Zsh, Git, shasum, awk, tr, cmp
 ### END HELP
 
 # Change History: 2026-12-12 — Add project tab titles, local overrides and reversible Zsh integration.
 # 2026-12-12 — Central registry, interactive color picker, first-free nonwhite assignment and white overflow; migrate old local titles.
 # 2026-12-12 — Restore installer and separate registry mutation from CLI dispatch after malformed source edit.
+# 2026-12-12 — Emit tab title immediately on changes and refresh stale installed resolver without re-sourcing Zsh.
 set -euo pipefail
 umask 077
 dir="$HOME/.dt/tab-title"
@@ -252,6 +253,33 @@ uninstall() {
   rm -f "$dir/tool" "$dir/hook.zsh"
   printf 'Uninstalled; saved titles preserved. Restart Terminal sessions to fully reset titles.\n'
 }
+# An existing shell hook may still invoke an older installed copy. Refresh it
+# atomically when a user explicitly changes a title, without re-sourcing Zsh.
+refresh_installed_tool() {
+  local temp
+  [[ -f "$dir/tool" ]] || return 0
+  cmp -s "$0" "$dir/tool" && return 0
+  temp=$(mktemp "$dir/tool.XXXXXX") || return 1
+  if cp "$0" "$temp" && chmod 700 "$temp" && mv -f "$temp" "$dir/tool"; then
+    return 0
+  fi
+  rm -f "$temp"
+  return 1
+}
+report_title_change() {
+  local message="$1" label
+  label=$(resolve) || return 1
+  printf '%s: %s\n' "$message" "$label"
+  if ! refresh_installed_tool; then
+    printf 'Warning: could not refresh installed title hook; run dt tt install --yes.\n' >&2
+  fi
+  # OSC 1 changes the current Terminal tab, not the window or background.
+  # Never include escape sequences in redirected output or remote sessions.
+  if [[ -t 1 && ${TERM_PROGRAM:-} == Apple_Terminal && -z ${SSH_CONNECTION:-} && -z ${TMUX:-} && -z ${STY:-} ]]; then
+    printf '\033]1;%s\007' "$label"
+  fi
+  return 0
+}
 case "${1:-help}" in
   install) shift; install "$@" ;;
   uninstall) shift; uninstall "$@" ;;
@@ -287,7 +315,7 @@ case "${1:-help}" in
       icon_for "$choice" >/dev/null || fail 'Unknown color; run dt tt list.'
     fi
     with_registry_lock change_project "$project" "$key" color "$choice"
-    printf 'Saved: %s\n' "$(resolve)"
+    report_title_change 'Saved'
     ;;
   set)
     [[ $# -eq 2 && -n $2 ]] || fail 'Usage: dt tt set "Project name"'
@@ -295,14 +323,14 @@ case "${1:-help}" in
     project=$(root) || fail 'Run inside a Git repository.'
     key=$(project_key "$project")
     with_registry_lock change_project "$project" "$key" set "$2"
-    printf 'Saved: %s\n' "$(resolve)"
+    report_title_change 'Saved'
     ;;
   reset)
     [[ $# -eq 1 ]] || fail 'Usage: dt tt reset'
     project=$(root) || fail 'Run inside a Git repository.'
     key=$(project_key "$project")
     with_registry_lock change_project "$project" "$key" reset
-    printf 'Restored automatic title: %s\n' "$(resolve)"
+    report_title_change 'Restored automatic title'
     ;;
   help|-h|--help)
     awk 'NR==1 {next} /^### END HELP$/ {exit} {sub(/^# ?/,""); print}' "$0"
