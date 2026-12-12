@@ -71,3 +71,5 @@
 - Corrected clipboard replay: both interactive `dt copy` and `dt copy --last` now print the saved capture before copying it again.
 
 - Separated capture and replay into `dt copy` and `dt paste`. Bare interactive `dt copy` shows help. `dt paste` supersedes `dt copy --last` and preserves existing saved captures. Added generic opt-in no-argument execution metadata.
+
+- Scoped capture logs by physical Git worktree or current directory, with independent named slots. Added `dt clipboard` for listing and preview without system clipboard changes and explicit per-slot/project cleanup. Old unscoped logs remain untouched; repaired malformed clipboard regression tests.

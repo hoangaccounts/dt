@@ -1,19 +1,98 @@
+# Change History: 2026-12-12 — Project-scoped named slots, shared validation, inspection and cleanup.
 # Change History: 2026-12-12 — Share private log validation and clipboard handling between copy and paste.
-dir="${TMPDIR:-/tmp}/dt-copy-${UID}"
-log="$dir/dt-copy.log"
-if [[ ! -e "$dir" && ! -L "$dir" ]]; then
-  mkdir -m 700 "$dir" 2>/dev/null || true
-fi
-if [[ ! -d "$dir" || -L "$dir" || ! -O "$dir" ]]; then
-  echo "Unsafe clipboard cache directory: $dir" >&2
-  exit 1
-fi
-chmod 700 "$dir"
-if [[ -L "$log" || ( -e "$log" && ( ! -f "$log" || ! -O "$log" ) ) ]]; then
-  echo "Unsafe clipboard cache file: $log" >&2
-  exit 1
-fi
 
+private_dir() {
+  local path="$1"
+  if [[ ! -e "$path" && ! -L "$path" ]]; then
+    mkdir -m 700 "$path" 2>/dev/null || true
+  fi
+  if [[ ! -d "$path" || -L "$path" || ! -O "$path" ]]; then
+    echo "Unsafe clipboard cache directory: $path" >&2
+    exit 1
+  fi
+  chmod 700 "$path"
+}
+
+safe_log() {
+  local path="$1"
+  if [[ -L "$path" || ( -e "$path" && ( ! -f "$path" || ! -O "$path" ) ) ]]; then
+    echo "Unsafe clipboard cache file: $path" >&2
+    exit 1
+  fi
+}
+
+validate_slot() {
+  local LC_ALL=C
+  if [[ ! "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$ ]]; then
+    echo "Invalid slot: use 1-64 letters, digits, underscores or hyphens, starting with a letter or digit." >&2
+    exit 2
+  fi
+}
+
+init_cache() {
+  slot="$1"
+  validate_slot "$slot"
+  local project digest
+  if project="$(git rev-parse --show-toplevel 2>/dev/null)" && [[ -n "$project" ]]; then
+    scope="$(cd -P -- "$project" && pwd -P)"
+  else
+    scope="$(pwd -P)"
+  fi
+  if command -v shasum >/dev/null 2>&1; then
+    digest="$(printf '%s' "$scope" | shasum -a 256)"
+  elif command -v sha256sum >/dev/null 2>&1; then
+    digest="$(printf '%s' "$scope" | sha256sum)"
+  else
+    echo "Missing shasum or sha256sum." >&2
+    exit 1
+  fi
+  digest="${digest%% *}"
+  [[ "$digest" =~ ^[a-f0-9]{64}$ ]] || { echo "Invalid project digest" >&2; exit 1; }
+  root="${TMPDIR:-/tmp}/dt-copy-${UID}"
+  private_dir "$root"
+  private_dir "$root/projects"
+  dir="$root/projects/$digest"
+  private_dir "$dir"
+  log="$dir/$slot.log"
+  safe_log "$log"
+}
+
+require_capture() {
+  if [[ ! -f "$log" ]]; then
+    echo "No saved capture for slot '$slot' in $scope. Pipe a command into dt copy first." >&2
+    exit 1
+  fi
+}
+
+list_slots() {
+  printf 'Project: %s\n' "$scope"
+  local file name size found=0
+  for file in "$dir"/*.log; do
+    [[ -e "$file" || -L "$file" ]] || continue
+    safe_log "$file"
+    name="${file##*/}"
+    size="$(wc -c < "$file" | tr -d '[:space:]')"
+    printf '%s\t%s bytes\n' "${name%.log}" "$size"
+    found=1
+  done
+  if [[ "$found" -eq 0 ]]; then printf 'No saved captures.\n'; fi
+}
+
+clear_slot() {
+  rm -f -- "$log"
+}
+
+clear_project() {
+  local file
+  for file in "$dir"/*.log; do
+    [[ -e "$file" || -L "$file" ]] || continue
+    safe_log "$file"
+  done
+  for file in "$dir"/*.log; do
+    [[ -f "$file" ]] || continue
+    rm -f -- "$file"
+  done
+}
 
 copy_to_clipboard() {
   if ! command -v pbcopy >/dev/null 2>&1; then

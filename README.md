@@ -54,7 +54,8 @@ chmod +x dt bootstrap tools/*
 ## Included tools
 
 - **`copy`** — display, save and copy command output.
-- **`paste`** — display and recopy the last saved output.
+- **`paste`** — display and recopy a saved project-scoped slot.
+- **`clipboard`** — inspect and clear DT's saved captures.
 
 - **`fs`** — change system font scale.
 - **`st`** — show or hide tap indicators.
@@ -76,20 +77,29 @@ chmod +x dt bootstrap tools/*
 
 ## Tool details
 
-### copy / paste
+### copy / paste / clipboard
 
 ```bash
-some-command 2>&1 | dt copy   # display, save, and copy output
-dt paste                    # display and recopy last saved output
-dt copy                     # help when run in an interactive terminal
-dt help paste               # help without replay
+some-command 2>&1 | dt copy       # default slot for the current project
+some-command 2>&1 | dt copy build # separate named slot
+dt paste                          # display and copy default slot
+dt paste build                    # display and copy build slot
+dt clipboard                      # list saved slots and byte counts
+dt clipboard build                # inspect without changing system clipboard
+dt clipboard --clear build        # remove only build
+dt clipboard --clear              # remove default
+dt clipboard --clear --all        # clear this project only
+dt help clipboard                 # help
 ```
 
-Each capture replaces the last log in the private temporary directory `${TMPDIR:-/tmp}/dt-copy-${UID}/dt-copy.log`. No extra installation is required. Requires macOS `pbcopy`. Use `2>&1` to include stderr; avoid capturing secrets. If clipboard access fails, the log remains available for retry. `dt paste` replays the saved log, not the current clipboard; it never overwrites the log. `dt paste` replaces the former `dt copy --last` command. Tools opt into no-argument execution with the optional `RUN_WITHOUT_ARGS` header (`stdin` for non-terminal input, `always` for unconditional execution).
+Scopes use the physical Git worktree root (shared by its subdirectories); outside Git they use the physical working directory. Independent checkouts and worktrees are isolated. The default slot is named `default`; named slots do not overwrite it. Repeating a capture in the same scope and slot replaces that slot atomically. The macOS clipboard itself is global; any successful copy or paste can change it. DT clipboard inspection and cleanup never change it.
+
+Private logs reside under `${TMPDIR:-/tmp}/dt-copy-${UID}/projects/<scope-hash>/<slot>.log`. The old unscoped dt-copy.log is left untouched because its originating project is unknown; it is not automatically imported. Temporary storage can be purged by the OS. Requires macOS pbcopy for copy/paste, Bash 3.2+, and shasum or sha256sum. No extra installation. Avoid capturing secrets. Use `2>&1` to include stderr. Interactive bare `dt copy` shows help; explicit `dt help paste` does not replay.
 
 Change History: 2026-12-12 — Added clipboard capture and replay with private temporary storage.
 2026-12-12 — Display saved output on replay, as well as copying it.
-2026-12-12 — Separate capture and replay into copy and paste; keep the existing log.
+2026-12-12 — Separate capture and replay into copy and paste.
+2026-12-12 — Scope captures by project, add named slots and DT clipboard inspection and cleanup.
 
 ### dh
 

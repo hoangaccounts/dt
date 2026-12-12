@@ -1,37 +1,45 @@
 #!/usr/bin/env bash
-# VERSION: 0.1.0
-# SUMMARY: Capture terminal output, save it, and copy it to the clipboard.
+# VERSION: 0.2.0
+# SUMMARY: Display, save and copy output in a project-scoped slot.
 # TAGS: share,shell,files
 # RUN_WITHOUT_ARGS: stdin
-# SYNOPSIS: command 2>&1 | dt copy
-# DESCRIPTION: Piped or redirected input is displayed and saved, then copied using pbcopy.
-#   With interactive stdin, dt copy shows help. Use dt paste to replay.
-# OUTPUT: A private dt-copy.log in ${TMPDIR:-/tmp}/dt-copy-${UID}.
-# SAFETY: Each successful capture replaces the previous one. Logs may contain sensitive data.
-#   The cache is user-private; clipboard contents remain accessible to clipboard managers.
-#   Failed clipboard access leaves captured output saved for retry.
-# DEPS: Bash 3.2+, macOS pbcopy, tee, mktemp.
+# SYNOPSIS: command 2>&1 | dt copy [slot]
+# DESCRIPTION: Default slot is default. A named slot is optional.
+#   All directories inside a Git worktree share captures; outside Git, use the physical current directory.
+#   Use dt paste [slot] to replay or dt clipboard to manage captures.
+#   Bare interactive dt copy shows help.
+# SAFETY: Replaces only the chosen slot. Avoid capturing secrets.
+#   Failed clipboard access leaves the captured output saved for retry.
+# DEPS: Bash 3.2+, macOS pbcopy, Git (optional), shasum or sha256sum, tee, mktemp.
 ### END HELP
-# Change History: 2026-12-12 — Separate replay into dt paste; restore help on interactive dt copy.
-# Change History: 2026-12-12 — Display saved output on both replay paths.
-# Change History: 2026-12-12 — Add shared capture and clipboard replay.
+# Change History: 2026-12-12 — Project scopes and named slots.
+# Change History: 2026-12-12 — Separate replay into dt paste.
+# Change History: 2026-12-12 — Display saved output on replay; initial shared capture.
 set -euo pipefail
 umask 077
-
-if [[ "${1:-}" == --help || "${1:-}" == -h || "${1:-}" == help ]]; then
-  awk 'NR>1 && /^### END HELP$/ {exit} NR>1 {sub(/^# ?/,""); print}' "$0"
-  exit 0
-fi
-[[ "$#" -eq 0 ]] || { echo "Usage: command | dt copy" >&2; exit 2; }
-
-if [[ -t 0 ]]; then
-  exec "$0" --help
-fi
+usage() { awk 'NR>1 && /^### END HELP$/ {exit} NR>1 {sub(/^# ?/,""); print}' "$0"; }
 source "$(dirname "${BASH_SOURCE[0]}")/copy.d/cache.bash"
-
+case "${1:-}" in
+  --help|-h|help) usage; exit 0 ;;
+esac
+[[ "$#" -le 1 ]] || { usage >&2; exit 2; }
+validate_slot "${1-default}"
+if [[ -t 0 ]]; then usage; exit 0; fi
+init_cache "${1-default}"
 capture="$(mktemp "$dir/.capture.XXXXXXXX")"
 trap 'rm -f "$capture"' EXIT
 tee "$capture"
+# Open this capture before atomic publication; even concurrent replacement of
+# the same slot cannot cause this invocation to copy someone else's output.
+exec 3< "$capture"
 mv -f "$capture" "$log"
 trap - EXIT
-copy_to_clipboard
+if ! command -v pbcopy >/dev/null 2>&1; then
+  echo "pbcopy unavailable; capture saved at $log" >&2
+  exit 1
+fi
+if ! pbcopy <&3; then
+  echo "Clipboard copy failed; capture saved at $log" >&2
+  exit 1
+fi
+exec 3<&-

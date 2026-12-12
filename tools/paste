@@ -1,29 +1,37 @@
 #!/usr/bin/env bash
-# VERSION: 0.1.0
-# SUMMARY: Display the last captured output and copy it to the clipboard again.
+# VERSION: 0.2.0
+# SUMMARY: Display and recopy a saved project-scoped capture.
 # TAGS: share,shell,files
 # RUN_WITHOUT_ARGS: always
-# SYNOPSIS: dt paste
-# DESCRIPTION: Replays the saved output from dt copy, not the current system clipboard.
-#   Does not change the saved capture or read stdin.
-# SAFETY: May display sensitive data. Use dt help paste for help without replay.
-# DEPS: Bash 3.2+, macOS pbcopy, cat.
+# SYNOPSIS: dt paste [slot]
+# DESCRIPTION: Replay the default or named slot for the current project.
+#   Does not change saved captures or read stdin.
+# SAFETY: May display sensitive data. Use dt help paste for help.
+# DEPS: Bash 3.2+, macOS pbcopy, shasum or sha256sum, tee.
 ### END HELP
+# Change History: 2026-12-12 — Replay project-scoped named slots.
 # Change History: 2026-12-12 — Separate replay from capture.
 set -euo pipefail
 umask 077
-
-if [[ "${1:-}" == --help || "${1:-}" == -h || "${1:-}" == help ]]; then
-  awk 'NR>1 && /^### END HELP$/ {exit} NR>1 {sub(/^# ?/,""); print}' "$0"
-  exit 0
-fi
-[[ "$#" -eq 0 ]] || { echo "Usage: dt paste" >&2; exit 2; }
-
+usage() { awk 'NR>1 && /^### END HELP$/ {exit} NR>1 {sub(/^# ?/,""); print}' "$0"; }
 source "$(dirname "${BASH_SOURCE[0]}")/copy.d/cache.bash"
-
-if [[ ! -f "$log" ]]; then
-  echo "No saved capture. Pipe a command into dt copy first." >&2
+case "${1:-}" in
+  --help|-h|help) usage; exit 0 ;;
+esac
+[[ "$#" -le 1 ]] || { usage >&2; exit 2; }
+init_cache "${1-default}"
+require_capture
+# Snapshot the opened file descriptor to keep display and clipboard identical
+# even if a capture atomically replaces this slot during replay.
+if ! command -v pbcopy >/dev/null 2>&1; then
+  cat "$log"
+  echo "pbcopy unavailable; capture saved at $log" >&2
   exit 1
 fi
-cat "$log"
-copy_to_clipboard
+snapshot="$(mktemp "$dir/.replay.XXXXXXXX")"
+trap 'rm -f "$snapshot"' EXIT
+tee "$snapshot" < "$log"
+if ! pbcopy < "$snapshot"; then
+  echo "Clipboard copy failed; capture saved at $log" >&2
+  exit 1
+fi

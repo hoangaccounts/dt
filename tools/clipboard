@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# VERSION: 0.1.0
+# SUMMARY: Inspect and clean up DT's saved captures without changing the system clipboard.
+# TAGS: share,shell,files
+# RUN_WITHOUT_ARGS: always
+# SYNOPSIS: dt clipboard
+#   dt clipboard [slot]
+#   dt clipboard --clear [slot]
+#   dt clipboard --clear --all
+# DESCRIPTION: Without arguments, list this project's slots and byte counts.
+#   Give a slot name (including default) to print its saved contents without copying.
+#   --clear removes the default or specified slot; --clear --all removes all slots in this project.
+# SAFETY: Cleanup only deletes selected saved DT logs, never other projects or the system clipboard.
+#   In-flight captures can finish after cleanup. Logs may contain sensitive data.
+# DEPS: Bash 3.2+, shasum or sha256sum, wc, cat.
+### END HELP
+# Change History: 2026-12-12 — Add scoped DT clipboard inspection and cleanup.
+set -euo pipefail
+umask 077
+usage() { awk 'NR>1 && /^### END HELP$/ {exit} NR>1 {sub(/^# ?/,""); print}' "$0"; }
+source "$(dirname "${BASH_SOURCE[0]}")/copy.d/cache.bash"
+case "${1:-}" in
+  --help|-h|help) usage; exit 0 ;;
+esac
+case "${1:-}" in
+  ""|--list)
+    [[ "$#" -le 1 ]] || { usage >&2; exit 2; }
+    init_cache default
+    list_slots ;;
+  --clear)
+    [[ "$#" -le 2 ]] || { usage >&2; exit 2; }
+    if [[ "${2:-}" == --all ]]; then
+      init_cache default
+      clear_project
+    else
+      init_cache "${2-default}"
+      clear_slot
+    fi ;;
+  *)
+    [[ "$#" -eq 1 ]] || { usage >&2; exit 2; }
+    init_cache "$1"
+    require_capture
+    cat "$log" ;;
+esac
