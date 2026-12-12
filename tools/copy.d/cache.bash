@@ -1,3 +1,4 @@
+# Change History: 2026-12-12 — Simplify interactive previews to two plain dividers and one clipboard footer with slot and shown/total lines.
 # Change History: 2026-12-12 — Current-project tail preview column; terminal-width-aware truncation with four-column margin.
 # Change History: 2026-12-12 — Captured/retrieved headers, three-line tail, hidden count and clipboard closing divider.
 # Change History: 2026-12-12 — Separate interactive output from the command with a labeled divider and colored status.
@@ -238,20 +239,25 @@ show_capture_preview() {
       reset = ENVIRON["DT_PREVIEW_RESET"]
       interactive = ENVIRON["DT_PREVIEW_INTERACTIVE"] == "1"
       if (interactive) {
-        header = sprintf("%s · %d %s total", ENVIRON["DT_PREVIEW_OPERATION"], NR, (NR == 1 ? "line" : "lines"))
-        if (anyclip && length(header)+23 < limit) header = header " · preview clipped"
-        # The decoration uses single-column glyphs; reserve eight columns.
-        if (limit >= 16) printf "\n%s── %s ────%s\n", muted, fit(header, limit-8), reset
-        else printf "\n%s%s%s\n", muted, fit(ENVIRON["DT_PREVIEW_OPERATION"],limit), reset
-        if (hidden > 0) printf "%s%s%s\n", muted, fit(sprintf("... %d %s hidden",hidden,(hidden == 1 ? "line" : "lines")),limit), reset
+        divider = ""
+        width = limit < 48 ? limit : 48
+        for (j = 0; j < width; j++) divider = divider "─"
+        printf "\n%s%s%s\n", muted, divider, reset
       }
       if (shown == 0) print (NR == 0 ? "(empty capture)" : "(blank capture)")
       for (i = count - shown; i < count; i++) print tail[i % 3]
       if (interactive) {
-        symbol = status == "Copied to clipboard" ? "✓ " : "✗ "
-        if (limit >= 32) printf "%s── %s%s%s%s%s%s ────%s\n", muted, reset, accent, symbol, status, reset, muted, reset
-        else printf "%s%s%s\n", accent, fit(status,limit), reset
-        printf "%s%s%s\n\n", muted, fit(destination,limit), reset
+        printf "%s%s%s\n", muted, divider, reset
+        success = status == "Copied to clipboard"
+        label = success ? "Copied" : "Copy failed"
+        symbol = success ? "✓ " : "✗ "
+        metadata = sprintf("%s · last %d of %d lines", ENVIRON["DT_PREVIEW_SLOT"], shown, NR)
+        if (limit >= length(label) + 4) {
+          available = limit - length(label) - 3
+          printf "%s%s%s%s %s%s%s\n\n", accent, symbol, label, reset, muted, fit(metadata, available), reset
+        } else {
+          printf "%s%s%s\n\n", accent, fit(label,limit), reset
+        }
       } else {
         printf "%s · %s · %d total %s", status, destination, NR, (NR == 1 ? "line" : "lines")
         if (hidden > 0) printf " · %d hidden", hidden

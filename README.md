@@ -437,3 +437,5 @@ MIT — see `LICENSE`.
 2026-12-12 — Interactive previews show the last three nonblank lines, a Captured/Retrieved header with total lines, omitted-line count, colored clipboard status in the bottom divider, and project/slot below. Each preview line is capped at 200 characters. Redirected output has no terminal decoration.
 
 2026-12-12 — Current-project listing includes the last nonblank line as PREVIEW. Interactive capture/replay preview lines and project listings fit the measured terminal width with a four-column right margin. Preview text is sanitized to printable ASCII to avoid wide/control characters affecting layout; full saved and clipboard bytes remain unchanged.
+
+2026-12-12 — Interactive copy and replay now show three tail lines between plain dividers, followed by a single colored clipboard footer (slot and last N of total lines). No redundant header, hidden-line row, or project path.
