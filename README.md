@@ -479,3 +479,5 @@ Change History: 2026-12-12 — Add reversible Zsh command capture, full-command 
 2026-12-12 — Show total output line count in each interactive clipboard entry, including blank lines and a final unterminated line.
 
 2026-12-12 — Label clipboard picker previews `Command:` and `Output:`; use cyan for the command and muted gray for the output label when color is enabled. Keep previews width-bounded and adjust paging for the extra label row.
+
+2026-12-12 — `dt cb` displays compact current-project rows (#, Slot, Lines, Command, Output); `dt cb --browse` adds a Project column colored from `dt tt`'s existing registry. Right opens full scrollable command, capture timestamp, project, slot and output; Left returns without copying. Enter copies and exits. The current-project header uses its assigned tab-title color. `--list`, `--all` and GUI remain available.

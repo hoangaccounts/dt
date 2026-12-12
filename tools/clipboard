@@ -16,7 +16,7 @@
 #   dt clipboard --browse
 #   dt clipboard --gui
 # DESCRIPTION: Without arguments in a terminal, select a current-project capture, newest first.
-#   Displays one line of command and up to three last nonblank output lines.
+#   Displays one aligned row per capture; Right opens full command/output; Left returns.
 #   Install enables automatic Zsh command recording; --command prints the full saved command.
 #   Commands can contain secrets; avoid capturing sensitive commands.
 #   Number + Enter or arrow keys + Enter copies and exits; Esc or q cancels.
@@ -25,8 +25,8 @@
 #   Give a slot name (including default) to print its saved contents without copying.
 #   --clear removes the default or specified slot; --clear --all removes all slots in this project.
 #   --all lists every project with timestamps, sizes and short previews.
-#   --browse repeatedly selects captures to display and copy.
-#   Enter or q exits the browser; --browser is an alias for --browse.
+#   --browse opens the same picker across projects, using tab-title registry colors.
+#   Enter copies and exits; Esc or q cancels. --browser is an alias for --browse.
 #   --gui launches a native macOS browser with previews and a Copy button.
 # SAFETY: Cleanup and inspection never change the system clipboard; choosing a capture or explicit Copy does.
 #   In-flight captures can finish after cleanup. Logs may contain sensitive data.
@@ -43,6 +43,7 @@
 # Change History: 2026-12-12 — Add dt cb shortcut.
 # Change History: 2026-12-12 — Add scoped DT clipboard inspection and cleanup.
 # Change History: 2026-12-12 — Add command recording setup, full-command inspection and richer picker previews.
+# Change History: 2026-12-12 — Use the shared compact picker for cross-project browsing.
 set -euo pipefail
 umask 077
 usage() { awk 'NR>1 && /^### END HELP$/ {exit} NR>1 {sub(/^# ?/,""); print}' "$0"; }
@@ -77,7 +78,9 @@ case "${1:-}" in
       collect_captures
       show_captures
     else
-      browse_captures
+      if [[ ! -t 0 || ! -t 1 ]]; then echo 'Interactive terminal required; use dt cb --all to list.' >&2; exit 2; fi
+      source "$(dirname "${BASH_SOURCE[0]}")/copy.d/picker.bash"
+      project_picker all
     fi ;;
   ""|--list)
     [[ "$#" -le 1 ]] || { usage >&2; exit 2; }
