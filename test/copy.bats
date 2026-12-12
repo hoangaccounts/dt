@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-12 — Cross-project catalog and backward compatibility regression coverage.
 # Change History: 2026-12-12 — Verify clipboard aliases, including piped capture and argument-free replay.
 # Change History: 2026-12-12 — Replace malformed duplicated tests; test project isolation, named slots, inspection and cleanup.
 # Change History: 2026-12-12 — Capture/replay, help and clipboard failure tests.
@@ -188,4 +189,50 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   run "$DT_BIN" v
   [ "$status" -eq 0 ]
   [ "$output" = default-output ]
+}
+
+@test "all-project listing labels scopes without changing the system clipboard" {
+  capture alpha build
+  cd "$TMPDIR/project-b"
+  capture beta tests
+  printf external > "$MOCK_CLIPBOARD"
+  run "$DT_BIN" cb --all
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"project-a / build"* ]]
+  [[ "$output" == *"project-b / tests"* ]]
+  [ "$(cat "$MOCK_CLIPBOARD")" = external ]
+}
+
+@test "old unnamed project captures remain visible and receive labels on visit" {
+  capture old build
+  local label
+  label="$(find "$TMPDIR/dt-copy-$UID/projects" -name scope.path -type f)"
+  rm "$label"
+  cd "$TMPDIR/project-b"
+  run "$DT_BIN" cb --all
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Unknown project ("* ]]
+  [[ "$output" == *"/ build"* ]]
+  cd "$TMPDIR/project-a"
+  run "$DT_BIN" cb --all
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"project-a / build"* ]]
+}
+
+@test "legacy unscoped capture is visible in the global catalog" {
+  capture current
+  printf older > "$TMPDIR/dt-copy-$UID/dt-copy.log"
+  run "$DT_BIN" cb --all
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Legacy unscoped capture"* ]]
+}
+
+@test "global catalog skips symlink captures" {
+  capture safe
+  local log
+  log="$(find "$TMPDIR/dt-copy-$UID/projects" -name default.log -type f)"
+  ln -s "$log" "$(dirname "$log")/unsafe.log"
+  run "$DT_BIN" cb --all
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"/ unsafe"* ]]
 }

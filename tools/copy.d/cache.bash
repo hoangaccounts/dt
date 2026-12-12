@@ -1,3 +1,4 @@
+# Change History: 2026-12-12 — Record project labels for cross-project browsing.
 # Change History: 2026-12-12 — Project-scoped named slots, shared validation, inspection and cleanup.
 # Change History: 2026-12-12 — Share private log validation and clipboard handling between copy and paste.
 
@@ -53,6 +54,17 @@ init_cache() {
   private_dir "$root/projects"
   dir="$root/projects/$digest"
   private_dir "$dir"
+  # Existing scope hashes remain unchanged. Store a display label, not a locator.
+  local label="$dir/scope.path" label_tmp
+  safe_log "$label"
+  if [[ ! -f "$label" ]]; then
+    label_tmp="$(mktemp "$dir/.scope.XXXXXXXX")"
+    if ! printf '%s' "$scope" > "$label_tmp" || ! mv -f "$label_tmp" "$label"; then
+      rm -f "$label_tmp"
+      echo "Could not record clipboard project label." >&2
+      exit 1
+    fi
+  fi
   log="$dir/$slot.log"
   safe_log "$log"
 }

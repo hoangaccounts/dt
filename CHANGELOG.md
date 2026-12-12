@@ -75,3 +75,5 @@
 - Scoped capture logs by physical Git worktree or current directory, with independent named slots. Added `dt clipboard` for listing and preview without system clipboard changes and explicit per-slot/project cleanup. Old unscoped logs remain untouched; repaired malformed clipboard regression tests.
 
 - Added `c`, `v` and `cb` shortcuts for copy, paste and clipboard respectively; retained full commands and existing project/slot behavior.
+
+- Added cross-project clipboard catalog (`dt cb --all`), interactive terminal selection (`--browse`) and a native macOS SwiftUI browser (`--gui`) with search, bounded previews and full-output Copy. Record project labels without relocating existing captures; show older unlabeled and legacy logs.

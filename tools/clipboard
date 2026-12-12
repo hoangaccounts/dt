@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# VERSION: 0.1.0
-# SUMMARY: Inspect and clean up DT's saved captures without changing the system clipboard.
+# VERSION: 0.2.0
+# SUMMARY: Browse, inspect, copy and clean up DT's saved captures.
 # TAGS: share,shell,files
 # ALIASES: cb
 # RUN_WITHOUT_ARGS: always
@@ -8,13 +8,19 @@
 #   dt clipboard [slot]
 #   dt clipboard --clear [slot]
 #   dt clipboard --clear --all
+#   dt clipboard --all
+#   dt clipboard --browse
+#   dt clipboard --gui
 # DESCRIPTION: Without arguments, list this project's slots and byte counts.
 #   Give a slot name (including default) to print its saved contents without copying.
 #   --clear removes the default or specified slot; --clear --all removes all slots in this project.
-# SAFETY: Cleanup only deletes selected saved DT logs, never other projects or the system clipboard.
+#   --all lists every project; --browse selects a capture to display and copy.
+#   --gui launches a native macOS browser with previews and a Copy button.
+# SAFETY: Cleanup and inspection never change the system clipboard; explicit Copy or --browse does.
 #   In-flight captures can finish after cleanup. Logs may contain sensitive data.
-# DEPS: Bash 3.2+, shasum or sha256sum, wc, cat.
+# DEPS: Bash 3.2+, shasum or sha256sum, wc, cat. GUI requires macOS Swift toolchain.
 ### END HELP
+# Change History: 2026-12-12 — Add native GUI and all-project terminal browsing.
 # Change History: 2026-12-12 — Add dt cb shortcut.
 # Change History: 2026-12-12 — Add scoped DT clipboard inspection and cleanup.
 set -euo pipefail
@@ -25,6 +31,23 @@ case "${1:-}" in
   --help|-h|help) usage; exit 0 ;;
 esac
 case "${1:-}" in
+  --all|--browse|--gui)
+    [[ "$#" -eq 1 ]] || { usage >&2; exit 2; }
+    init_cache default
+    if [[ "$1" == --gui ]]; then
+      if [[ "$(uname -s)" != Darwin ]] || ! command -v swift >/dev/null 2>&1; then
+        echo "The GUI requires macOS and Swift (Xcode or Command Line Tools). Try dt cb --browse." >&2
+        exit 1
+      fi
+      exec swift "$(dirname "${BASH_SOURCE[0]}")/copy.d/clipboard-gui.swift" "$root"
+    fi
+    source "$(dirname "${BASH_SOURCE[0]}")/copy.d/browser.bash"
+    if [[ "$1" == --all ]]; then
+      collect_captures
+      show_captures
+    else
+      browse_captures
+    fi ;;
   ""|--list)
     [[ "$#" -le 1 ]] || { usage >&2; exit 2; }
     init_cache default

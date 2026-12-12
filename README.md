@@ -91,6 +91,9 @@ dt clipboard build                # inspect without changing system clipboard
 dt clipboard --clear build        # remove only build
 dt clipboard --clear              # remove default
 dt clipboard --clear --all        # clear this project only
+dt cb --all                       # list captures across projects
+dt cb --browse                    # select and copy from a terminal menu
+dt cb --gui                       # native macOS browser with preview and Copy buttons
 dt help clipboard                 # help
 ```
 
@@ -103,6 +106,9 @@ Change History: 2026-12-12 — Added clipboard capture and replay with private t
 2026-12-12 — Separate capture and replay into copy and paste.
 2026-12-12 — Scope captures by project, add named slots and DT clipboard inspection and cleanup.
 2026-12-12 — Add c, v and cb aliases using existing DT alias discovery.
+2026-12-12 — Add cross-project listing, interactive terminal selection and native clipboard browser.
+
+The GUI uses the installed macOS Swift toolchain, runs in the launching terminal until its window closes, and needs no server or extra installation. Filter by project or slot; select a capture to preview up to 128 KiB; Copy always copies the full saved output. Refresh reloads the catalogue. Existing hashed project folders are preserved: DT records the project path when next visited; until then the browser shows an unknown-project label with its hash prefix. The old unscoped log also appears in the global catalogue. Terminal inspection (`--all`) does not change the system clipboard; explicit Copy or terminal `--browse` selection does.
 
 ### dh
 
