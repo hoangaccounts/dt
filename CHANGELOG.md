@@ -79,3 +79,5 @@
 - Added cross-project clipboard catalog (`dt cb --all`), interactive terminal selection (`--browse`) and a native macOS SwiftUI browser (`--gui`) with search, bounded previews and full-output Copy. Record project labels without relocating existing captures; show older unlabeled and legacy logs.
 
 - Changed the clipboard GUI launcher to compile a native executable using swiftc, bypassing the Swift interpreter's JIT symbol-resolution failures. Cache builds by source and toolchain in private temporary storage.
+
+- Fixed GUI launcher source resolution from any working directory, corrected cache-key parameter expansion, captured Swift version stderr, and added mocked compilation/cache regression tests.

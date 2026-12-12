@@ -20,6 +20,7 @@
 #   In-flight captures can finish after cleanup. Logs may contain sensitive data.
 # DEPS: Bash 3.2+, shasum or sha256sum, wc, cat. GUI requires macOS Swift toolchain.
 ### END HELP
+# Change History: 2026-12-12 — Pass an absolute GUI source path to the native launcher.
 # Change History: 2026-12-12 — Compile GUI with swiftc instead of Swift interpreter to avoid JIT linker failures.
 # Change History: 2026-12-12 — Add native GUI and all-project terminal browsing.
 # Change History: 2026-12-12 — Add dt cb shortcut.
@@ -41,7 +42,7 @@ case "${1:-}" in
         exit 1
       fi
       source "$(dirname "${BASH_SOURCE[0]}")/copy.d/gui-launch.bash"
-      launch_clipboard_gui
+      launch_clipboard_gui "$(cd -P "$(dirname "${BASH_SOURCE[0]}")/copy.d" && pwd -P)/clipboard-gui.swift"
     fi
     source "$(dirname "${BASH_SOURCE[0]}")/copy.d/browser.bash"
     if [[ "$1" == --all ]]; then

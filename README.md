@@ -413,3 +413,5 @@ MIT — see `LICENSE`.
 <!-- Change History: 2026-11-29 — Document compact dt list and detailed help; preserve merged language/locale documentation. -->
 
 2026-12-12 — Compile the native clipboard GUI with swiftc and cache the executable privately by source, SDK, architecture and compiler version. Avoid Swift interpreter/JIT symbol-resolution failures.
+
+2026-12-12 — Fixed the GUI source path and cache key; launch works independently of the caller's working directory, with compiler version diagnostics captured in the cache signature.
