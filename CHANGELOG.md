@@ -83,3 +83,5 @@
 - Fixed GUI launcher source resolution from any working directory, corrected cache-key parameter expansion, captured Swift version stderr, and added mocked compilation/cache regression tests.
 
 - Improved the clipboard GUI with project sections, capture counts, slot-first rows, compact copy icons and a larger preview. Replaced string-based path authorization with owner-checked directory-relative opens; clear stale preview errors when selection changes.
+
+- Fixed terminal clipboard browser EXIT-trap cleanup after selection; keep temporary snapshots in a dedicated subshell and test success/failure cleanup. Display legacy slot as default.

@@ -1,3 +1,4 @@
+# Change History: 2026-12-12 — Keep interactive cleanup in a subshell; correct legacy label and support empty catalogs under Bash 3.2.
 # Change History: 2026-12-12 — Cross-project terminal listing and interactive copy.
 # Source after cache.bash and init_cache.
 regular_owned() { [[ -f "$1" && ! -L "$1" && -O "$1" ]]; }
@@ -32,26 +33,29 @@ collect_captures() {
 
 show_captures() {
   local i name size
-  if [[ "${#capture_paths[@]}" -eq 0 ]]; then
+  if [[ -z "${capture_paths[0]:-}" ]]; then
     printf 'No saved captures.\n'
     return 0
   fi
   for i in "${!capture_paths[@]}"; do
     name="${capture_paths[$i]##*/}"
     size="$(wc -c < "${capture_paths[$i]}" | tr -d '[:space:]')"
+    if [[ "${capture_paths[$i]}" == "$root/dt-copy.log" ]]; then name="default.log"; fi
     printf '%3d  %s / %s  (%s bytes)\n' "$((i+1))" "${capture_labels[$i]}" "${name%.log}" "$size"
   done
 }
 
-browse_captures() {
+browse_captures() (
   collect_captures
   show_captures
-  [[ "${#capture_paths[@]}" -gt 0 ]] || return 0
+  [[ -n "${capture_paths[0]:-}" ]] || return 0
   if [[ ! -t 0 ]]; then
     echo "Interactive terminal required; use dt cb --all to list." >&2
     return 2
   fi
-  local choice snapshot
+  local choice
+  # The EXIT trap runs after local variables leave scope; keep the snapshot
+  # variable in this subshell rather than in function-local storage.
   printf 'Select capture to copy (Enter cancels): ' >&2
   IFS= read -r choice || return 0
   [[ -n "$choice" ]] || return 0
@@ -59,7 +63,11 @@ browse_captures() {
     echo "Invalid selection." >&2
     return 2
   fi
-  log="${capture_paths[$((choice-1))]}"
+  copy_selected_capture "${capture_paths[$((choice-1))]}"
+)
+
+copy_selected_capture() (
+  log="$1"
   safe_log "$log"
   require_capture
   snapshot="$(mktemp "$root/.browse.XXXXXXXX")"
@@ -69,4 +77,4 @@ browse_captures() {
     echo "Clipboard copy failed; capture remains saved." >&2
     return 1
   fi
-}
+)

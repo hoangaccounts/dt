@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-12 — Exercise terminal browser copy and cleanup, including clipboard failure.
 # Change History: 2026-12-12 — Cross-project catalog and backward compatibility regression coverage.
 # Change History: 2026-12-12 — Verify clipboard aliases, including piped capture and argument-free replay.
 # Change History: 2026-12-12 — Replace malformed duplicated tests; test project isolation, named slots, inspection and cleanup.
@@ -235,4 +236,26 @@ capture() { printf '%s' "$1" | "$DT_BIN" copy "${2:-default}"; }
   run "$DT_BIN" cb --all
   [ "$status" -eq 0 ]
   [[ "$output" != *"/ unsafe"* ]]
+}
+
+@test "terminal browser selection copies and cleans up without an EXIT trap error" {
+  capture selected build
+  run bash -c 'set -euo pipefail; source "$(dirname "$DT_BIN")/tools/copy.d/cache.bash"; init_cache build; source "$(dirname "$DT_BIN")/tools/copy.d/browser.bash"; copy_selected_capture "$log"'
+  [ "$status" -eq 0 ]
+  [ "$output" = selected ]
+  [ "$(cat "$MOCK_CLIPBOARD")" = selected ]
+  [ -z "$(find "$TMPDIR/dt-copy-$UID" -name '.browse.*' -print)" ]
+}
+
+@test "terminal browser clipboard failure cleans up and preserves original" {
+  capture retained build
+  export MOCK_FAIL=1
+  run bash -c 'set -euo pipefail; source "$(dirname "$DT_BIN")/tools/copy.d/cache.bash"; init_cache build; source "$(dirname "$DT_BIN")/tools/copy.d/browser.bash"; copy_selected_capture "$log"'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Clipboard copy failed"* ]]
+  [[ "$output" != *"unbound variable"* ]]
+  [ -z "$(find "$TMPDIR/dt-copy-$UID" -name '.browse.*' -print)" ]
+  run "$DT_BIN" cb build
+  [ "$status" -eq 0 ]
+  [ "$output" = retained ]
 }
