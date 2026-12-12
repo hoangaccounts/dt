@@ -6,14 +6,15 @@
 #   dt copy
 #   dt copy --last
 # DESCRIPTION: Piped or redirected input is displayed and saved, then copied using pbcopy.
-#   With interactive stdin, dt copy recopies the last capture.
-#   Use --last to recopy explicitly in non-interactive contexts.
+#   With interactive stdin, dt copy displays and recopies the last capture.
+#   Use --last to display and recopy explicitly in non-interactive contexts.
 # OUTPUT: A private dt-copy.log in ${TMPDIR:-/tmp}/dt-copy-${UID}.
 # SAFETY: Each successful capture replaces the previous one. Logs may contain sensitive data.
 #   The cache is user-private; clipboard contents remain accessible to clipboard managers.
 #   Failed clipboard access leaves captured output saved for retry.
 # DEPS: Bash 3.2+, macOS pbcopy, tee, mktemp.
 ### END HELP
+# Change History: 2026-12-12 — Display saved output on both replay paths.
 # Change History: 2026-12-12 — Add shared capture and clipboard replay.
 set -euo pipefail
 umask 077
@@ -56,6 +57,8 @@ if [[ "$replay" -eq 0 ]]; then
 elif [[ ! -f "$log" ]]; then
   echo "No saved capture. Pipe a command into dt copy first." >&2
   exit 1
+else
+  cat "$log"
 fi
 
 if ! command -v pbcopy >/dev/null 2>&1; then

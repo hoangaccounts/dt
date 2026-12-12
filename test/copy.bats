@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Change History: 2026-12-12 — Assert saved output is displayed on replay.
 # Change History: 2026-12-12 — Capture/replay, replacement, help and clipboard failure tests.
 load "support/test_helpers.bash"
 
@@ -32,6 +33,7 @@ EOF
   printf overwritten > "$MOCK_CLIPBOARD"
   run "$DT_BIN" copy --last
   [ "$status" -eq 0 ]
+  [ "$output" = new ]
   [ "$(cat "$COPY_LOG")" = new ]
   cmp "$COPY_LOG" "$MOCK_CLIPBOARD"
 }

@@ -79,14 +79,15 @@ chmod +x dt bootstrap tools/*
 
 ```bash
 some-command 2>&1 | dt copy   # display, save, and copy output
-dt copy                     # recopy last capture from an interactive terminal
-dt copy --last              # explicit replay, including scripts
- dt help copy                # help
+dt copy                     # display and recopy last capture from a terminal
+dt copy --last              # display and recopy, including scripts
+dt help copy                # help
 ```
 
 Each capture replaces the last log in the private temporary directory `${TMPDIR:-/tmp}/dt-copy-${UID}/dt-copy.log`. No extra installation is required. Requires macOS `pbcopy`. Use `2>&1` to include stderr; avoid capturing secrets. If clipboard access fails, the log remains available for retry. No-argument `dt copy` is the explicit exception to the standard tool help behavior.
 
 Change History: 2026-12-12 — Added clipboard capture and replay with private temporary storage.
+2026-12-12 — Display saved output on replay, as well as copying it.
 
 ### dh
 
